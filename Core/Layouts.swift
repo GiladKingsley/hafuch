@@ -79,6 +79,15 @@ public struct Layouts {
         (shift ? shifted : plain)[lang]?[code] ?? ""
     }
 
+    /// What pressing the key types right now, Caps Lock included: on the Hebrew layout that gives lowercase English.
+    public func typed(_ code: UInt16, shift: Bool, caps: Bool, on lang: Lang) -> String {
+        switch (lang, caps) {
+        case (.en, _): render(code, shift: shift, caps: caps, as: .en)
+        case (.he, true): plain[.en]?[code] ?? ""
+        case (.he, false): printed(code, shift: shift, on: .he)
+        }
+    }
+
     public func flip(_ s: Stroke, to lang: Lang) -> Stroke {
         guard !s.literal, s.lang != lang else { return s }
         var out = s
@@ -126,7 +135,7 @@ public struct Layouts {
         }
     }
 
-    static func isHebrew(_ c: Character) -> Bool { c.unicodeScalars.contains { (0x05D0...0x05EA).contains($0.value) } }
+    public static func isHebrew(_ c: Character) -> Bool { c.unicodeScalars.contains { (0x05D0...0x05EA).contains($0.value) } }
 
     private static func property(_ source: TISInputSource, _ key: CFString) -> AnyObject? {
         TISGetInputSourceProperty(source, key).map { Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue() }

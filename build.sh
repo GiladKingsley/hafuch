@@ -2,7 +2,7 @@
 # Builds build/Hafuch.app. With --install, also copies it to /Applications and opens it.
 set -e
 cd "${0:a:h}"
-app=build/Hafuch.app version=1.0 macos=14.0
+app=build/Hafuch.app version=1.1 macos=14.0
 rm -rf $app && mkdir -p $app/Contents/{MacOS,Resources}
 [[ -f Resources/Hafuch.icns ]] || { swift Tools/icon.swift build/Hafuch.iconset && iconutil -c icns build/Hafuch.iconset -o Resources/Hafuch.icns; }
 # Without an explicit target, swiftc builds only for this Mac's own chip and macOS version.
@@ -21,7 +21,7 @@ cat > $app/Contents/Info.plist <<PLIST
 <key>CFBundleIconFile</key><string>Hafuch</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>$macos</string>
 <key>LSUIElement</key><true/>
 </dict></plist>

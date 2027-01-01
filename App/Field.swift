@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 
 /// What accessibility can tell us about the focused text box. Many apps tell us nothing; that is fine.
@@ -5,13 +6,32 @@ struct Field {
     var selection = ""
     var beforeCaret: String?
 
-    static func focused() -> Field? {
+    /// Places where letters select or trigger things instead of being written. Not scroll areas: that is what Chrome and apps built on it
+    /// call everything until something asks them to describe themselves properly.
+    private static let notText: Set<String> = [kAXOutlineRole, kAXTableRole, kAXListRole, kAXBrowserRole, kAXGridRole, kAXRowRole, kAXCellRole, kAXButtonRole,
+                                               kAXMenuRole, kAXMenuItemRole, kAXMenuBarRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole,
+                                               kAXSliderRole, kAXImageRole, kAXWindowRole, kAXSheetRole, "AXWebArea"]
+
+    /// Where typing goes right now: the app, and whether it is known not to be a text box.
+    static func destination(timeout: Float) -> (app: String?, isText: Bool) {
+        guard let element = focusedElement(timeout) else { return (NSWorkspace.shared.frontmostApplication?.bundleIdentifier, true) }
+        var pid: pid_t = 0
+        AXUIElementGetPid(element, &pid)
+        let editable = copy(element, kAXSelectedTextRangeAttribute) != nil
+        return (NSRunningApplication(processIdentifier: pid)?.bundleIdentifier, editable || !notText.contains(copy(element, kAXRoleAttribute) as? String ?? ""))
+    }
+
+    private static func focusedElement(_ timeout: Float) -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.25)
+        AXUIElementSetMessagingTimeout(system, timeout)
         guard let raw = copy(system, kAXFocusedUIElementAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
         let element = raw as! AXUIElement
-        AXUIElementSetMessagingTimeout(element, 0.25)
-        guard let value = copy(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        AXUIElementSetMessagingTimeout(element, timeout)
+        return element
+    }
+
+    static func focused(timeout: Float = 0.25) -> Field? {
+        guard let element = focusedElement(timeout), let value = copy(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var range = CFRange()
         guard AXValueGetValue(value as! AXValue, .cfRange, &range), range.location >= 0 else { return nil }
 

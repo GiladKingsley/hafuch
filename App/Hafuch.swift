@@ -1,13 +1,20 @@
 import AppKit
 import Carbon
-import ServiceManagement
+import SwiftUI
 
-@MainActor final class Hafuch: NSObject, NSApplicationDelegate, NSMenuDelegate {
+@MainActor final class Hafuch: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private(set) var layouts: Layouts!, session: Session!
-    private var taps = TapDetector(trigger: Trigger(rawValue: UserDefaults.standard.string(forKey: "trigger") ?? "") ?? .doubleShift)
+    let settings = Settings(), hold = KeyHold()
+    private var taps = TapDetector(trigger: .doubleShift)
     private var status: NSStatusItem!
-    private var tap: CFMachPort?
-    private var busy = false
+    private var tap: CFMachPort?, tapLoop: CFRunLoop?
+    private(set) var busy = false, appSwitches: NSObjectProtocol?
+    private var pause: DispatchWorkItem?
+    /// A space went by while a fix was under way.
+    private var missedSpace = false
+    /// The layout an automatic fix switched to, and when.
+    private var switched: (to: Lang, at: Date)?
+    private(set) var window: NSWindow?
 
     func applicationDidFinishLaunching(_: Notification) {
         guard let layouts = Layouts(), let url = Bundle.main.url(forResource: "model", withExtension: "bin"), let model = try? Model(contentsOf: url) else {
@@ -25,19 +32,38 @@ import ServiceManagement
         status.menu = NSMenu()
         status.menu!.delegate = self
 
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.session.reset() }
+        appSwitches = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.forget() }
         }
-        Outside.world.askForAccess()
+        DistributedNotificationCenter.default().addObserver(forName: .init(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.layoutChanged(to: Layouts.currentLang()) }
+        }
+        // Access can also be taken away while we run.
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.accessibility.api"), object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { self?.checkAccess() } }
+        }
+        NSApp.mainMenu = Self.shortcuts()
         start()
+        if !settings.allowed { showSettings() }
     }
 
     /// Waits for the Accessibility permission, then starts listening.
     private func start() {
-        status.button?.appearsDisabled = tap == nil
-        guard tap == nil else { return }
-        if AXIsProcessTrusted(), listen() { status.button?.appearsDisabled = false; return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() }
+        let allowed = AXIsProcessTrusted() && listen()
+        status.button?.appearsDisabled = !allowed
+        if settings.allowed != allowed { settings.allowed = allowed }
+        if !allowed { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.start() } }
+    }
+
+    /// Lets go of the keyboard once we may no longer use it, and goes back to waiting.
+    private func checkAccess() {
+        guard let tap, !AXIsProcessTrusted() else { return }
+        CFMachPortInvalidate(tap)
+        hold.invalidate()
+        if let tapLoop { CFRunLoopStop(tapLoop) }
+        (self.tap, tapLoop) = (nil, nil)
+        forget()
+        start()
     }
 
     // MARK: Listening
@@ -60,9 +86,11 @@ import ServiceManagement
         guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: options, eventsOfInterest: mask,
                                           callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return false }
         self.tap = tap
-        nonisolated(unsafe) let port = tap
-        let thread = Thread {
-            CFRunLoopAddSource(CFRunLoopGetCurrent(), CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes)
+        nonisolated(unsafe) let ports = [tap, hold.makeTap()].compactMap { $0 }
+        let thread = Thread { [weak self] in
+            nonisolated(unsafe) let loop = CFRunLoopGetCurrent()!
+            for port in ports { CFRunLoopAddSource(loop, CFMachPortCreateRunLoopSource(nil, port, 0), .commonModes) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.tapLoop = loop } }
             CFRunLoopRun()
         }
         thread.qualityOfService = .userInteractive
@@ -76,17 +104,26 @@ import ServiceManagement
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .flagsChanged:
+            pause?.cancel()
+            if taps.trigger != settings.trigger { taps.trigger = settings.trigger }
             guard let own = Self.modifiers[code] else { return taps.interrupt() }
             let others = flags.intersection([.maskShift, .maskCommand, .maskAlternate, .maskControl]).subtracting(own)
             if taps.modifier(code, down: flags.contains(own), othersHeld: !others.isEmpty, at: Double(event.timestamp) / 1e9) { fix() }
         case .keyDown:
             taps.interrupt()
-            if IsSecureEventInputEnabled() { return session.reset() }
+            pause?.cancel()
+            if Outside.world.isPassword() { return forget() }
             key(code, flags, event)
         default:  // A click may have moved the caret.
             taps.interrupt()
-            session.reset()
+            forget()
         }
+    }
+
+    /// The caret may be anywhere now, so nothing we remember can be relied on.
+    private func forget() {
+        pause?.cancel()
+        session.reset()
     }
 
     private static let modifiers: [UInt16: CGEventFlags] = [56: .maskShift, 60: .maskShift, 54: .maskCommand, 55: .maskCommand,
@@ -99,6 +136,10 @@ import ServiceManagement
         case kVK_ANSI_C where command: return
         case kVK_F18, kVK_F19: return  // RTL Switch sends these to change text direction; the caret stays put.
         case kVK_Escape, kVK_ForwardDelete: return
+        case kVK_ANSI_Z where command:
+            // Undoing our fix brings the old text back, so bring the layout back too.
+            if let lang = session.declineFix() { switched = nil; Outside.world.select(layouts.source(lang)) }
+            return session.reset()
         case _ where command || control: return session.reset()
         case kVK_Delete: return option ? session.deleteWord() : session.backspace()
         case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Tab, kVK_LeftArrow, kVK_RightArrow, kVK_UpArrow, kVK_DownArrow,
@@ -107,24 +148,35 @@ import ServiceManagement
         }
         var length = 0, units = [UniChar](repeating: 0, count: 8)
         event.keyboardGetUnicodeString(maxStringLength: units.count, actualStringLength: &length, unicodeString: &units)
-        let shown = String(utf16CodeUnits: units, count: length)
+        var shown = String(utf16CodeUnits: units, count: length)
+        let shift = flags.contains(.maskShift), caps = flags.contains(.maskAlphaShift), current = Outside.world.language()
+        // After the layout changes, the letters on a key can go on coming from the old one, for as long as the user keeps typing.
+        // What appears in the text box follows the change at once, so the layout has the last word.
+        if event.getIntegerValueField(.eventSourceUserData) != Keyboard.replayed, shown == layouts.typed(code, shift: shift, caps: caps, on: current.other) {
+            shown = layouts.typed(code, shift: shift, caps: caps, on: current)
+        }
         if let first = shown.unicodeScalars.first, (0xF700...0xF8FF).contains(first.value) || first.value < 32 { return }
-        session.type(code: code, shift: flags.contains(.maskShift), caps: flags.contains(.maskAlphaShift), shown: shown, current: Layouts.currentLang())
+        session.type(code: code, shift: shift, caps: caps, shown: shown, current: current)
+        watch(afterSpace: code == UInt16(kVK_Space))
     }
 
-    // MARK: Fixing
+    // MARK: Fixing when asked
 
-    @objc private func fix() {
-        guard !busy, !IsSecureEventInputEnabled() else { return NSSound.beep() }
+    private func fix() {
+        guard !busy, !Outside.world.isPassword() else { return NSSound.beep() }
         busy = true
+        switched = nil
         Task {
-            await apply()
+            hold.begin()
+            let lang = await apply()
+            await letGo(lang)
             busy = false
         }
     }
 
-    private func apply() async {
-        let field = Field.focused()
+    /// Returns the layout to go on in, or nil when there was nothing to fix.
+    private func apply() async -> Lang? {
+        let field = Outside.world.field(0.25)
         var edit: Edit?, extra = 0, overSelection = false
         if !session.isEmpty {
             edit = session.press()
@@ -141,55 +193,165 @@ import ServiceManagement
             edit = session.press(selection: text)
             overSelection = true
         }
-        guard let edit else { return NSSound.beep() }
+        guard let edit else { NSSound.beep(); return nil }
 
         let count = overSelection ? 0 : deletionCount(typed: edit.delete, onScreen: field?.beforeCaret) + extra
         if edit.insert.contains(where: \.isNewline) || edit.insert.utf16.count > 400 {
             // Typing a line break could send a chat message; pasting one does not.
-            Keyboard.replace(deleting: count, inserting: "")
+            await Keyboard.replace(deleting: count, inserting: "")
             await Clipboard.paste(edit.insert)
         } else {
-            Keyboard.replace(deleting: count, inserting: edit.insert)
+            await Keyboard.replace(deleting: count, inserting: edit.insert)
         }
         Outside.world.select(layouts.source(edit.lang))
+        return edit.lang
     }
 
-    // MARK: Menu
+    /// Passes on what was typed meanwhile, in the language now in use.
+    private func letGo(_ lang: Lang?) async {
+        await hold.end { [layouts] event in
+            guard let lang, event.flags.isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate]) else { return nil }
+            let text = layouts!.typed(UInt16(event.getIntegerValueField(.keyboardEventKeycode)), shift: event.flags.contains(.maskShift),
+                                      caps: event.flags.contains(.maskAlphaShift), on: lang)
+            return text.isEmpty ? nil : text
+        }
+    }
+
+    // MARK: Fixing as the user types
+
+    /// How long without a key counts as having stopped.
+    static let pauseLength = 0.6
+
+    private func watch(afterSpace: Bool) {
+        if busy, afterSpace { missedSpace = true }
+        guard settings.automatic, !busy, !settings.isQuiet(Outside.world.frontApp()?.bundleIdentifier) else { return }
+        if afterSpace { fixUnasked(paused: false) }
+        let item = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.fixUnasked(paused: true) } }
+        pause = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pauseLength, execute: item)
+    }
+
+    private func fixUnasked(paused: Bool) {
+        guard !busy, !Outside.world.isPassword(), let first = session.automaticFix(paused: paused) else { return }
+        busy = true
+        pause?.cancel()
+        Task {
+            hold.begin()
+            await caughtUp()
+            var lang: Lang?
+            // Keys may have got in just before the hold, and the user may have clicked elsewhere while we looked.
+            if let fix = session.automaticFix(paused: paused), !paused || fix.edit == first.edit, let count = await deletions(for: fix),
+               session.automaticFix(paused: paused)?.edit == fix.edit {
+                session.accept(fix)
+                await Keyboard.replace(deleting: count, inserting: fix.edit.insert)
+                Outside.world.select(layouts.source(fix.edit.lang))
+                lang = fix.edit.lang
+                switched = (fix.edit.lang, Date())
+            }
+            await letGo(lang)
+            busy = false
+            if missedSpace { missedSpace = false; watch(afterSpace: true) }
+        }
+    }
+
+    /// Someone who notices the mistake reaches for the language key. If we got there first, that key would take them
+    /// back to the wrong layout, so right after a fix we stay where the fix left us.
+    func layoutChanged(to lang: Lang) {
+        guard let last = switched, lang != last.to, Date().timeIntervalSince(last.at) < 0.8 else { return }
+        switched = nil
+        Outside.world.select(layouts.source(last.to))
+    }
+
+    /// How many backspaces an automatic fix needs, or nil when this is no place for one.
+    /// Unasked, so unlike a press it does nothing if the screen shows something other than what was typed.
+    private func deletions(for fix: Session.Proposal) async -> Int? {
+        let typed = fix.edit.delete, place = Outside.world.destination()
+        guard place.isText, !settings.isQuiet(place.app) else { return nil }
+        var screen = "", extra = 0
+        let justFixed = switched.map { Date().timeIntervalSince($0.at) < 1 } ?? false
+        // The key that set us off may not have reached the text box yet.
+        for _ in 0..<10 {
+            // Some show nothing at all, like the hidden box Google Docs types into.
+            guard let field = Outside.world.field(0.05), let text = field.beforeCaret, text.contains(where: { !$0.isWhitespace && $0 != "\u{200b}" }) else { return deletionCount(typed: typed, onScreen: nil) }
+            screen = text.replacingOccurrences(of: "\u{a0}", with: " ")
+            extra = field.selection.isEmpty ? 0 : 1
+            if screen.hasSuffix(typed) { break }
+            try? await Task.sleep(for: .milliseconds(8))
+        }
+        // Typed into the middle of a word: we only know part of it.
+        if fix.before.isEmpty, screen.hasSuffix(typed), let before = screen.dropLast(typed.count).last, before.isLetter { return nil }
+        return foundCount(typed: typed, onScreen: screen, after: fix.before, replaced: justFixed ? fix.replaced : "").map { $0 + extra }
+    }
+
+    /// Waits until every key that got past the hold has been handled.
+    private func caughtUp() async {
+        // One may still be between macOS and the listener, where nothing can be seen of it.
+        try? await Task.sleep(for: .milliseconds(5))
+        await withCheckedContinuation { done in
+            guard let tapLoop else { return DispatchQueue.main.async { done.resume() } }
+            CFRunLoopPerformBlock(tapLoop, CFRunLoopMode.commonModes.rawValue) { DispatchQueue.main.async { done.resume() } }
+            CFRunLoopWakeUp(tapLoop)
+        }
+    }
+
+    // MARK: Menu and settings
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        func add(_ title: String, _ action: Selector?, on: Bool = false, key: String = "") -> NSMenuItem {
+        func add(_ title: String, _ action: Selector, on: Bool = false, key: String = "") {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
             item.target = self
             item.state = on ? .on : .off
-            return item
         }
-        if tap == nil {
-            _ = add("Allow Accessibility access…", #selector(openPermissions))
+        if !settings.allowed {
+            add("Allow Accessibility Access…", #selector(allow))
             menu.addItem(.separator())
         }
-        menu.addItem(.sectionHeader(title: "Flip what I just typed"))
-        for trigger in Trigger.allCases {
-            add(trigger.title, #selector(choose), on: taps.trigger == trigger).representedObject = trigger.rawValue
+        add("Fix as I Type", #selector(toggleAutomatic), on: settings.automatic)
+        if settings.automatic, let app = Outside.world.frontApp(), app != .current, let name = app.localizedName {
+            add("Except in \(name)", #selector(toggleQuiet), on: settings.isQuiet(app.bundleIdentifier))
         }
         menu.addItem(.separator())
-        _ = add("Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        add("Settings…", #selector(showSettings), key: ",")
         menu.addItem(withTitle: "Quit Hafuch", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
 
-    @objc private func choose(_ item: NSMenuItem) {
-        guard let raw = item.representedObject as? String, let trigger = Trigger(rawValue: raw) else { return }
-        taps.trigger = trigger
-        UserDefaults.standard.set(raw, forKey: "trigger")
+    @objc private func toggleAutomatic() { settings.automatic.toggle() }
+
+    @objc private func toggleQuiet() {
+        guard let app = Outside.world.frontApp()?.bundleIdentifier else { return }
+        settings.setQuiet(app, !settings.isQuiet(app))
     }
 
-    @objc private func toggleLogin() {
-        do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
-        } catch { NSAlert(error: error).runModal() }
+    @objc private func allow() { Outside.world.askForAccess() }
+
+    @objc func showSettings() {
+        if window == nil {
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(settings: settings) { [weak self] in self?.allow() }))
+            window.title = "Hafuch"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]  // Wherever the user is, over a full-screen app too.
+            window.setContentSize(window.contentViewController!.view.fittingSize)
+            window.center()
+            self.window = window
+        }
+        Outside.world.show(window!)
     }
 
-    @objc private func openPermissions() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    func windowWillClose(_: Notification) { window = nil }
+
+    /// Opening the app again is a way in when the menu bar is too full to show the icon.
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool { showSettings(); return false }
+
+    /// Never seen, as we have no menu bar of our own, but without it ⌘C, ⌘V, ⌘Z and ⌘W do nothing in the window.
+    private static func shortcuts() -> NSMenu {
+        let all = NSMenu(), menu = NSMenu()
+        all.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = menu
+        for (action, key) in [("undo:", "z"), ("redo:", "Z"), ("cut:", "x"), ("copy:", "c"), ("paste:", "v"), ("selectAll:", "a"), ("performClose:", "w"), ("terminate:", "q")] {
+            menu.addItem(withTitle: action, action: Selector(action), keyEquivalent: key)
+        }
+        return all
     }
 }

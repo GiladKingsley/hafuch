@@ -17,7 +17,8 @@
 - **רק מה שהפוך מתהפך.** ב־"עשיתי deploy ועכשיו קהקרטאיןמע ןד גם׳מ" רק הסוף ישתנה.
 - **לא יצא מה שרציתם?** עוד פעמיים Shift מציע תיקון אחר, ובסוף חוזר למקור.
 - **אפשר גם לסמן טקסט** ולהפוך רק אותו.
-- יושב בשורת התפריטים. שם גם אפשר להחליף את הקיצור ל־⌘ או ל־⌥ הימני.
+- **אפשר גם בלי ללחוץ.** מפעילים **Fix as I Type** בתפריט, והפוך מתקן מילים תוך כדי הקלדה, כשהוא בטוח. התיקון לא במקום? פעמיים Shift או ⌘Z מבטלים אותו. זה כבוי עד שמפעילים, ולא פועל בטרמינל ובעורכי קוד.
+- יושב בשורת התפריטים. תחת **Settings** אפשר להחליף את הקיצור ל־⌘ או ל־⌥ הימני, ולבחור באילו אפליקציות הוא לא יתקן לבד.
 
 ### התקנה
 
@@ -25,10 +26,10 @@
 
 **הורדה**
 
-1. מורידים את `Hafuch-1.0.zip` מעמוד [Releases](../../releases/latest), פותחים וגוררים את Hafuch לתיקיית היישומים.
+1. מורידים את קובץ ה־zip מעמוד [Releases](../../releases/latest), פותחים וגוררים את Hafuch לתיקיית היישומים.
 2. פותחים. macOS יחסום את האפליקציה, כי היא לא חתומה אצל Apple (זה עולה 99 דולר בשנה).
 3. הולכים אל **הגדרות המערכת ← פרטיות ואבטחה**, גוללים אל **אבטחה** ולוחצים **פתיחה בכל זאת**.
-4. מאשרים ל־Hafuch גישה תחת **פרטיות ואבטחה ← נגישות**.
+4. בחלון של Hafuch לוחצים **Allow…**, ומפעילים את Hafuch ברשימת **נגישות** שנפתחת.
 
 **או בנייה מהקוד**, בלי האזהרה של macOS. צריך את Command Line Tools של Xcode 16 ומעלה:
 
@@ -48,11 +49,13 @@ git clone https://github.com/GiladKingsley/hafuch.git && cd hafuch && ./build.sh
 
 - אין בה שום קוד שמתחבר לרשת.
 - ההקלדה האחרונה (עד 600 תווים) נשמרת בזיכרון בלבד, ונמחקת בלחיצת עכבר, ב־Return או במעבר לאפליקציה אחרת.
-- לדיסק נשמר רק הקיצור שבחרתם.
+- לדיסק נשמרות רק ההגדרות שלכם: הקיצור, אם לתקן תוך כדי הקלדה, ובאילו אפליקציות לא.
+- מילה שביטלתם את התיקון שלה נשמרת בזיכרון עד שסוגרים את האפליקציה, כדי שלא תתוקן שוב.
+- בזמן שהטקסט מתהפך היא מעכבת לרגע את המקשים שלכם, כדי שלא ייכנסו באמצע, ואז מעבירה אותם הלאה.
 - היא מתעלמת משדות סיסמה שמוגנים על ידי macOS.
 - באפליקציות שלא חושפות את הטקסט המסומן, ובטקסטים ארוכים, היא משתמשת לרגע בלוח ההעתקה ומחזירה אותו לקדמותו.
 
-כל הקוד שרץ באפליקציה נמצא בתיקיות [App](App) ו־[Core](Core), פחות מ־900 שורות.
+כל הקוד שרץ באפליקציה נמצא בתיקיות [App](App) ו־[Core](Core), בערך 1,400 שורות.
 
 ### למה צריך מודל?
 
@@ -71,14 +74,16 @@ git clone https://github.com/GiladKingsley/hafuch.git && cd hafuch && ./build.sh
 | **שמתם לב באמצע** | התחלתם הפוך, החלפתם מקלדת והמשכתם | <code><b>akuo nv</b> קורה אחי</code> | שלום מה קורה אחי |
 | **פספסתם החלפה אחת** | החלפתם נכון הלוך ושוב, ושכחתם בפעם האחרונה | <code>עשיתי deploy ועכשיו <b>קהקרטאיןמע ןד גם׳מ</b></code> | עשיתי deploy ועכשיו everything is down |
 
-וזה אחוז השורות שיצאו נכונות לגמרי בלחיצה אחת:
+וזה אחוז השורות שיצאו נכונות לגמרי בלחיצה אחת, ובעמודה האחרונה בלי ללחוץ בכלל:
 
-| המצב | להפוך הכול | רשימת מילים | הפוך |
-|---|---|---|---|
-| הכול הפוך | 100 | 61 | **99.9** |
-| שכחתם להחליף | 0 | 55 | **98.3** |
-| שמתם לב באמצע | 0 | 56 | **99.1** |
-| פספסתם החלפה אחת | 0 | 46 | **95.7** |
+| המצב | להפוך הכול | רשימת מילים | הפוך | הפוך, תוך כדי הקלדה |
+|---|---|---|---|---|
+| הכול הפוך | 100 | 61 | **99.9** | 89 |
+| שכחתם להחליף | 0 | 55 | **98.3** | 83 |
+| שמתם לב באמצע | 0 | 56 | **99.1** | 87 |
+| פספסתם החלפה אחת | 0 | 46 | **95.7** | 77 |
+
+תוך כדי הקלדה הוא זהיר יותר, כי אף אחד לא ביקש ממנו לתקן. בבדיקה על 476,000 מילים שהוקלדו נכון הוא לא שינה אף אחת.
 
 זה לא צ'אטבוט. זו טבלה של חצי מגה־בייט שסופרת אותיות ומילים, רצה על המחשב שלכם ועונה בפחות מאלפית שנייה.
 
@@ -93,7 +98,8 @@ Typed Hebrew on the English layout, or the other way round? Double-tap Shift. Ha
 - **Only the wrong words flip.** Words that were right stay as they are.
 - **Not what you wanted?** Double-tap again for another reading, and finally the original.
 - **Select text** to flip just that.
-- Lives in the menu bar, where you can change the shortcut to the right ⌘ or right ⌥ key.
+- **Or press nothing at all.** Turn on **Fix as I Type** in the menu, and Hafuch flips words while you type, when it is sure. Not what you wanted? Double-tap Shift or ⌘Z takes it back. It is off until you turn it on, and stays out of terminals and code editors.
+- Lives in the menu bar. Under **Settings** you can change the shortcut to the right ⌘ or right ⌥ key, and choose the apps where it should not fix anything by itself.
 
 ### Install
 
@@ -101,10 +107,10 @@ Needs macOS 14 or later, with an English and a Hebrew keyboard enabled.
 
 **Download**
 
-1. Get `Hafuch-1.0.zip` from [Releases](../../releases/latest), open it and drag Hafuch to Applications.
+1. Get the zip from [Releases](../../releases/latest), open it and drag Hafuch to Applications.
 2. Open it. macOS will block it, because it is not signed with Apple (that costs $99 a year).
 3. Go to **System Settings › Privacy & Security**, scroll to **Security** and click **Open Anyway**.
-4. Allow Hafuch under **Privacy & Security › Accessibility**.
+4. In the Hafuch window, click **Allow…** and turn Hafuch on in the **Accessibility** list that opens.
 
 **Or build it yourself**, with no warning from macOS. This needs the Xcode 16 Command Line Tools or later:
 
@@ -120,11 +126,13 @@ An app that sees your typing owes you an explanation:
 
 - It contains no networking code.
 - Your recent typing (up to 600 characters) is kept in memory only, and forgotten when you click, press Return or switch apps.
-- The only thing saved to disk is your choice of shortcut.
+- The only thing saved to disk is your settings: the shortcut, whether to fix as you type, and the apps where not to.
+- A word whose fix you took back is kept in memory until you quit, so it is not fixed again.
+- While text is being flipped it holds your keys back for a moment, so they do not land in the middle, and then passes them on.
 - It ignores password fields protected by macOS.
 - In apps that do not expose the selected text, and for long texts, it borrows the clipboard for a moment and puts it back.
 
-All the code that runs in the app is in [App](App) and [Core](Core), under 900 lines.
+All the code that runs in the app is in [App](App) and [Core](Core), about 1,400 lines.
 
 ### Why does this need a model?
 
@@ -143,16 +151,18 @@ These are the four situations we measured. The part that came out wrong is in bo
 | **Noticed midway** | You started wrong, changed the keyboard and carried on | <code dir="rtl"><b>akuo nv</b> קורה אחי</code> | <span dir="rtl">שלום מה קורה אחי</span> |
 | **Missed one switch** | You switched back and forth correctly, then forgot the last time | <code dir="rtl">עשיתי deploy ועכשיו <b>קהקרטאיןמע ןד גם׳מ</b></code> | <span dir="rtl">עשיתי deploy ועכשיו everything is down</span> |
 
-And this is how many lines come out exactly right on the first press, in percent:
+And this is how many lines come out exactly right on the first press, in percent. In the last column nobody presses anything:
 
-| Situation | Flip everything | Word list | Each word alone | Hafuch |
-|---|---|---|---|---|
-| All of it is wrong | 100 | 60.9 | 96.2 | **99.9** |
-| Forgot to switch | 0 | 55.4 | 93.8 | **98.3** |
-| Noticed midway | 0 | 55.8 | 94.0 | **99.1** |
-| Missed one switch | 0 | 45.6 | 90.5 | **95.7** |
+| Situation | Flip everything | Word list | Each word alone | Hafuch | Hafuch, as you type |
+|---|---|---|---|---|---|
+| All of it is wrong | 100 | 60.9 | 96.2 | **99.9** | 89.1 |
+| Forgot to switch | 0 | 55.4 | 93.8 | **98.3** | 83.3 |
+| Noticed midway | 0 | 55.8 | 94.0 | **99.1** | 86.9 |
+| Missed one switch | 0 | 45.6 | 90.5 | **95.7** | 77.2 |
 
 "Word list" flips whatever is not among the 30,000 commonest words of its language. "Each word alone" is the same model without looking at the rest of the line.
+
+As you type it is more careful, because nobody asked it to change anything. Given 476,000 words that were typed correctly, it changed none of them. Messier text, full of names and abbreviations, can still trip it up on rare occasions.
 
 These are 40,000 simulated accidents for each situation, made from everyday [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0) the model was not trained on. Run it yourself with `python3 Tools/benchmark.py`.
 

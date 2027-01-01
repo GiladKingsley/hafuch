@@ -10,7 +10,15 @@ public struct Edit: Equatable {
 /// Everything typed since the caret last jumped, and the logic for what a press of the shortcut does to it.
 public final class Session {
     public private(set) var strokes: [Stroke] = []
+    /// What repeated presses go through. The last option is always the text as it was.
     private var cycle: (options: [[Stroke]], index: Int)?
+    /// An automatic fix that is still the last thing that happened.
+    private var justFixed: (word: String, at: Int, lang: Lang)?
+    private var leaveAlone = false, declined: Set<String> = []
+    /// We already fixed something in this text, so the writer is not minding the layout.
+    private var fixedBefore = false
+    /// Everything as it was before the last fix.
+    private var replaced = ""
     private let layouts: Layouts, model: Model
     private let limit = 600
 
@@ -21,10 +29,10 @@ public final class Session {
 
     public var isEmpty: Bool { strokes.isEmpty }
 
-    public func reset() { strokes = []; cycle = nil }
+    public func reset() { strokes = []; cycle = nil; justFixed = nil; leaveAlone = false; fixedBefore = false }
 
     public func type(code: UInt16, shift: Bool, caps: Bool, shown: String, current: Lang) {
-        cycle = nil
+        cycle = nil; justFixed = nil
         strokes.append(layouts.stroke(code: code, shift: shift, caps: caps, shown: shown, fallback: strokes.last?.lang ?? current))
         if strokes.count > limit { strokes.removeFirst(strokes.count - limit) }
     }
@@ -32,13 +40,18 @@ public final class Session {
     public func backspace() {
         cycle = nil
         while let last = strokes.popLast(), last.shown.isEmpty {}
+        declineIfDeleted()
     }
 
     public func deleteWord() {
         cycle = nil
         while strokes.last?.isSpace == true { strokes.removeLast() }
         while let last = strokes.last, !last.isSpace { strokes.removeLast() }
+        declineIfDeleted()
     }
+
+    /// Correcting a letter is fine; deleting the whole word we fixed means it should not have been.
+    private func declineIfDeleted() { if let fix = justFixed, strokes.count <= fix.at { declineFix() } }
 
     /// Adopts text already in the box, for when we did not see it being typed.
     public func load(textBeforeCaret text: String) {
@@ -52,7 +65,7 @@ public final class Session {
         if cycle == nil {
             guard let run = lastRun() else { return nil }
             var options: [[Stroke]] = []
-            for option in [repaired(strokes, pressedAtEnd: true), flip(from: smartStart(run)), flip(from: run.lowerBound)] {
+            for option in [repaired(strokes, pressedAtEnd: true).text, flip(from: smartStart(run)), flip(from: run.lowerBound)] {
                 if text(option) != text(strokes), !options.contains(option) { options.append(option) }
             }
             guard !options.isEmpty else { return nil }
@@ -67,7 +80,7 @@ public final class Session {
         let original = layouts.strokes(from: text)
         let everything = original.map { layouts.flip($0, to: $0.lang.other) }
         var options: [[Stroke]] = []
-        for option in [repaired(original, pressedAtEnd: false), everything] where self.text(option) != text && !options.contains(option) {
+        for option in [repaired(original, pressedAtEnd: false).text, everything] where self.text(option) != text && !options.contains(option) {
             options.append(option)
         }
         guard let first = options.first else { return nil }
@@ -76,13 +89,73 @@ public final class Session {
         return Edit(delete: "", insert: self.text(first), lang: first.last!.lang)
     }
 
+    /// How sure to be, in nats, before changing text nobody asked us to change, and once we have had to in this text.
+    /// Higher leaves a lone wrong word standing until more follow; these wrongly change about one word in 650,000, and one in 80,000.
+    private static let sure = 9.0, sureAgain = 7.0
+
+    /// A fix nobody asked for yet. Nothing changes until it is accepted.
+    public struct Proposal {
+        public let edit: Edit
+        /// What we know comes before the change. With nothing, there may be a word it belongs to that we did not see.
+        public let before: String
+        /// What an app that has not caught up with the last fix still shows.
+        public let replaced: String
+        fileprivate let text: [Stroke], word: String, at: Int, lang: Lang
+    }
+
+    /// For fixing as the user types: after each space, and when typing pauses. Nil unless the newest word is almost
+    /// certainly on the wrong layout. `paused` also judges a word with no space after it yet.
+    public func automaticFix(paused: Bool) -> Proposal? {
+        guard !leaveAlone, cycle == nil else { return nil }
+        // A word still being typed is not judged, but goes along with the one before it.
+        let end = paused ? strokes.count : strokes.lastIndex(where: \.isSpace) ?? 0
+        let judged = Array(strokes[..<end])
+        guard let last = words(in: judged, 0..<end).last, !hasForeignLetters(judged[last]) else { return nil }
+        let word = text(Array(judged[last])), lang = judged[last.upperBound - 1].lang, meant = text(judged[last], as: lang.other)
+        // Symbols and scraps of code are not worth a guess.
+        let letters = meant.count(where: \.isLetter)
+        guard letters > 1, letters * 2 >= meant.count, !declined.contains(word) else { return nil }
+        let (fixed, lead) = repaired(judged, pressedAtEnd: false, mistake: fixedBefore ? 1 : nil)
+        guard lead > (fixedBefore ? Self.sureAgain : Self.sure) else { return nil }
+        let next = fixed + strokes[end...].map { $0.lang == lang ? layouts.flip($0, to: lang.other) : $0 }
+        let edit = change(to: next)
+        return Proposal(edit: edit, before: String(text(strokes).dropLast(edit.delete.count)), replaced: replaced, text: next, word: word, at: last.lowerBound, lang: lang)
+    }
+
+    /// Takes a proposal made since the last key. The next press goes back to the original.
+    public func accept(_ fix: Proposal) {
+        cycle = ([fix.text, strokes], 0)
+        replaced = text(strokes)
+        strokes = fix.text
+        justFixed = (fix.word, fix.at, fix.lang)
+        fixedBefore = true
+    }
+
+    /// The user took an automatic fix back: leave this text alone, and that word for as long as we run.
+    /// Returns the layout they were on.
+    @discardableResult public func declineFix() -> Lang? {
+        guard let fix = justFixed else { return nil }
+        declined.insert(fix.word)
+        justFixed = nil
+        fixedBefore = false
+        leaveAlone = true
+        return fix.lang
+    }
+
     private func advance() -> Edit {
         cycle!.index = (cycle!.index + 1) % cycle!.options.count
         let next = cycle!.options[cycle!.index]
-        let same = zip(strokes, next).prefix { $0 == $1 }.count
-        let edit = Edit(delete: strokes[same...].map(\.shown).joined(), insert: next[same...].map(\.shown).joined(), lang: next.last!.lang)
+        // Having gone back to the original, they want it that way.
+        leaveAlone = cycle!.index == cycle!.options.count - 1
+        if leaveAlone { declineFix() }
+        let edit = change(to: next)
         strokes = next
         return edit
+    }
+
+    private func change(to next: [Stroke]) -> Edit {
+        let same = zip(strokes, next).prefix { $0 == $1 }.count
+        return Edit(delete: text(Array(strokes[same...])), insert: text(Array(next[same...])), lang: next.last!.lang)
     }
 
     private func text(_ s: [Stroke]) -> String { s.map(\.shown).joined() }
@@ -132,9 +205,11 @@ public final class Session {
 
     /// Flips each word that was typed on the wrong layout. Words are judged together, not alone: the best
     /// overall reading wins, so a doubtful word follows its neighbours and correct ones are left as they are.
-    private func repaired(_ s: [Stroke], pressedAtEnd: Bool) -> [Stroke] {
+    /// `lead` is how far ahead, in nats, the best reading with the last word flipped is of the best one without.
+    private func repaired(_ s: [Stroke], pressedAtEnd: Bool, mistake: Double? = nil) -> (text: [Stroke], lead: Double) {
+        let mistake = mistake ?? costs.mistake
         let list = words(in: s, 0..<s.count).flatMap { sameLayout(s, $0) }
-        guard !list.isEmpty else { return s }
+        guard !list.isEmpty else { return (s, -.infinity) }
         // Two readings of every word, kept as typed (0) or flipped (1), and the best path through them.
         let readings = list.map { word in [s[word.lowerBound].lang, s[word.lowerBound].lang.other].map { (lang: $0, text: text(s[word], as: $0)) } }
         /// Evidence from the word before, when both would be in one language and only a space apart.
@@ -142,7 +217,7 @@ public final class Session {
             let a = readings[i - 1][before], b = readings[i][now]
             return a.lang == b.lang && list[i - 1].upperBound < list[i].lowerBound ? model.link(a.text, b.text, b.lang) : 0
         }
-        var score = [0.0, -costs.mistake], back: [[Int]] = []
+        var score = [0.0, -mistake], back: [[Int]] = []
         for (i, word) in list.enumerated() {
             let evidence = min(max(gain(s[word]), -25), 25) + (pressedAtEnd && i == list.count - 1 ? costs.atEnd : 0)
             if i > 0 {
@@ -150,7 +225,7 @@ public final class Session {
                 var next = [0.0, 0.0], from = [0, 0]
                 for now in 0...1 {
                     let options = (0...1).map { before in
-                        score[before] - ((now == before) == sameLang ? 0 : costs.change) - (now == 1 && before == 0 ? costs.mistake : 0) + link(i, before, now)
+                        score[before] - ((now == before) == sameLang ? 0 : costs.change) - (now == 1 && before == 0 ? mistake : 0) + link(i, before, now)
                     }
                     from[now] = options[1] > options[0] ? 1 : 0
                     next[now] = options[from[now]]
@@ -169,7 +244,7 @@ public final class Session {
             }
             if i > 0 { state = back[i - 1][state] }
         }
-        return out
+        return (out, score[1] - score[0])
     }
 
     /// Splits a word where the layout changed inside it, as in a Hebrew prefix on an English name.
@@ -179,8 +254,12 @@ public final class Session {
         return out + [start..<word.upperBound]
     }
 
+    /// Letters neither layout types, such as Russian or Arabic.
+    private func hasForeignLetters(_ word: ArraySlice<Stroke>) -> Bool { word.contains { $0.literal && $0.shown.contains(where: \.isLetter) } }
+
     /// How much likelier these keys are in the other language, in nats.
     private func gain(_ word: ArraySlice<Stroke>) -> Double {
+        guard !hasForeignLetters(word) else { return 0 }
         let lang = word.first!.lang
         let here = text(word, as: lang), there = text(word, as: lang.other)
         guard here.contains(where: \.isLetter) || there.contains(where: \.isLetter) else { return 0 }
@@ -205,10 +284,24 @@ public final class Session {
 
 /// How many backspaces remove what was typed. The app may have autocorrected it, so trust the screen
 /// when it is readable and recognisably the same text, and the keys otherwise.
-public func deletionCount(typed: String, onScreen: String?) -> Int {
-    guard let screen = onScreen, !typed.isEmpty, !screen.hasSuffix(typed) else { return backspaces(typed) }
+public func deletionCount(typed: String, onScreen: String?) -> Int { onScreen.flatMap { foundCount(typed: typed, onScreen: $0) } ?? backspaces(typed) }
+
+/// The same, or nil when the screen does not end with anything like what was typed. `earlier` is what we know came before it,
+/// and `replaced` is what stood there until a moment ago.
+public func foundCount(typed: String, onScreen screen: String, after earlier: String = "", replaced: String = "") -> Int? {
+    if typed.isEmpty || screen.hasSuffix(typed) { return backspaces(typed) }
+    // Everything but the last few keys: a slow app, which will have caught up by the time our backspaces reach it.
+    if (1..<typed.count).contains(where: { screen.hasSuffix(typed.dropLast($0)) }) { return backspaces(typed) }
+    // Some are further behind than that, browsers above all, and still show the words before.
+    for known in [earlier + typed, replaced] {
+        for late in 0..<40 where late < known.count {
+            let seen = known.dropLast(late)
+            if screen == seen || seen.count > 5 && screen.hasSuffix(seen.suffix(12)) { return backspaces(typed) }
+        }
+    }
+    guard screen.last?.isWhitespace == typed.last?.isWhitespace else { return nil }
     let wanted = typed.split(whereSeparator: \.isWhitespace).count
-    guard wanted > 0 else { return backspaces(typed) }
+    guard wanted > 0 else { return nil }
     var count = 0, seen = 0, inWord = false
     for c in screen.reversed() {
         if c.isWhitespace {
@@ -218,8 +311,7 @@ public func deletionCount(typed: String, onScreen: String?) -> Int {
         count += 1
     }
     let tail = String(screen.suffix(count))
-    let same = seen == wanted && distance(typed, tail) * 5 <= max(typed.count, tail.count) * 3
-    return backspaces(same ? tail : typed)
+    return seen == wanted && distance(typed, tail) * 5 <= max(typed.count, tail.count) * 3 ? backspaces(tail) : nil
 }
 
 /// One per visible character, plus one per Hebrew vowel point or shin dot: text boxes remove those separately.

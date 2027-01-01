@@ -1,4 +1,4 @@
-"""Measures how often the first press of the shortcut gets a whole line right, next to simpler ways of doing it.
+"""Measures how often the first press of the shortcut gets a whole line right, next to simpler ways of doing it and to fixing as you type.
 Usage: benchmark.py [runs per accident, default 40000].  Needs only Python and swiftc.
 
 The sentences are everyday ones people wrote for Tatoeba (https://tatoeba.org, CC BY 2.0). The model was not trained on them.

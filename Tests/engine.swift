@@ -67,6 +67,11 @@ import Foundation
 
         check("autocorrected word", String(deletionCount(typed: "akuo nv", onScreen: "x alum nv")), "7")
         check("autocorrect changed length", String(deletionCount(typed: "akuo", onScreen: "hi akuos")), "5")
+        check("a slow app is behind by a few keys", String(deletionCount(typed: "akuo nv", onScreen: "hi akuo ")), "7")
+        check("a slow app has not shown the space yet", String(deletionCount(typed: "akuo ", onScreen: "akuo")), "5")
+        check("a browser is behind by more than the fix", foundCount(typed: "akuo ", onScreen: "see you at the off", after: "see you at the office ").map(String.init) ?? "nil", "5")
+        check("a browser still shows what was there before the last fix", foundCount(typed: "ןא ", onScreen: "knv", after: "למה ", replaced: "knv ").map(String.init) ?? "nil", "3")
+        check("something else is on screen", foundCount(typed: "akuo ", onScreen: "Search the web ").map(String.init) ?? "nil", "nil")
         check("unreadable screen", String(deletionCount(typed: "akuo", onScreen: "\u{200b}")), "4")
         check("shin with a dot takes two", String(deletionCount(typed: "\u{5e9}\u{5c1}מ", onScreen: nil)), "3")
         check("emoji takes one", String(deletionCount(typed: "👋🏽", onScreen: nil)), "1")
@@ -97,6 +102,19 @@ import Foundation
         check("a word that is real in both languages, English meant", screen, "יש לי שאלה, do you have time")
         fresh(); type("let me know ", layout: .en); type("אם אתה בא", layout: .en); _ = press()
         check("a word that is real in both languages, Hebrew meant", screen, "let me know אם אתה בא")
+
+        // Two languages and never a switch. Each change may take a word or two to notice, no more.
+        let bothWays = "למה זה it doesn't open on my phone אז ניסיתי שוב מהמחשב and it was really slow. maybe the server is down ואז פתאום זה חזר, אז לא נגעתי בזה but then the tests broke "
+        fresh(); var on = Lang.en, meant = "", late = 0
+        for k in layouts.strokes(from: bothWays) {
+            meant += k.shown
+            s.type(code: k.code, shift: k.shift, caps: false, shown: layouts.printed(k.code, shift: k.shift, on: on), current: on)
+            guard k.isSpace else { continue }
+            if let fix = s.automaticFix(paused: false) { s.accept(fix); on = fix.edit.lang }
+            if s.strokes.map(\.shown).joined() != meant { late += 1 }
+        }
+        check("two languages without switching", s.strokes.map(\.shown).joined(), bothWays)
+        check("and only \(late) of \(bothWays.count { $0 == " " }) words were ever wrong", String(late <= 4), "true")
 
         fresh(); s.load(textBeforeCaret: "I told him akuo nv eurv"); check("text we never saw typed", s.press()?.insert ?? "nil", "שלום מה קורה")
         fresh(); check("nothing typed", s.press()?.insert ?? "nil", "nil")
