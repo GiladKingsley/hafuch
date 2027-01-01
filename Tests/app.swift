@@ -85,6 +85,15 @@ import WebKit
         }
 
         window.makeFirstResponder(text)
+        // Most groups spend their time waiting, so test.sh runs them side by side. Without a name, the basics.
+        switch ProcessInfo.processInfo.environment["GROUP"] {
+        case "automatic": return await automatic(app, text)
+        case "nonstop": return await nonstop(app, text)
+        case "held": return await heldKeys(app, Desk(app, text))
+        case "own": return await ownKeys(app, text)
+        case "box": return await tryItBox(app)
+        default: break
+        }
         func fresh() { text.string = ""; app.session.reset() }
 
         fresh(); type("שלום מה קורה", on: .en, into: text); check("AppKit: typed wrong", text.string, "akuo nv eurv")
@@ -139,8 +148,6 @@ import WebKit
             check("WebKit \(name): Shift+A on Hebrew", await read(), "Anna is here")
         }
         window.makeFirstResponder(text)
-        let only = ProcessInfo.processInfo.environment["ONLY"]
-        for (name, group) in [("automatic", { await automatic(app, text) }), ("own", { await ownKeys(app, text) }), ("box", { await tryItBox(app) })] as [(String, @MainActor () async -> Void)] where only == nil || only == name { await group() }
     }
 
     /// The box in the settings window, both ways of fixing.
@@ -399,6 +406,14 @@ import WebKit
         for line in ["see you at 8 near the office, bring the docs", "שלחתי לך את הקובץ, תגיד לי מה אתה חושב", "git commit -m \"fix\" && git push", "www.ynet.co.il"] {
             desk.clear(Layouts.isHebrew(line.first!) ? .he : .en); await desk.type(line, every: 0.003...0.008, &r); await desk.settle(pause); check("automatic: leaves correct text alone", box.string, line)
         }
+    }
+
+    /// Typing on and on, whatever happens.
+    @MainActor static func nonstop(_ app: Hafuch, _ box: NSTextView) async {
+        let desk = Desk(app, box); var r = Seeded(s: UInt64(ProcessInfo.processInfo.environment["SEED"] ?? "") ?? 7)
+        let wasOn = app.settings.automatic; app.settings.automatic = true; defer { app.settings.automatic = wasOn }
+        let pause = Hafuch.pauseLength + 0.15
+        box.isAutomaticQuoteSubstitutionEnabled = false
 
         // Two languages, never switching, in an app that is slow to say what it shows.
         for (late, old) in [(0, false), (0.15, true), (0.4, false)] {
@@ -427,7 +442,6 @@ import WebKit
         }
         check("automatic: fast typing comes out whole", "\(fixed) of \(rounds)", "\(rounds) of \(rounds)")
         desk.lag = 0; desk.readable = true; desk.tellsLate = 0; desk.oldLetters = false
-        await heldKeys(app, desk)
     }
 
     /// Keys held down. What gets typed was measured on macOS 26, in a text view and a web page: letters and digits once, in both languages, and the rest over and over.
