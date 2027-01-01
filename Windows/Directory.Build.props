@@ -1,0 +1,12 @@
+<Project>
+  <!-- Everything built goes to build/ at the top of the repository, as on the Mac. -->
+  <PropertyGroup>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)..\build\windows\$(MSBuildProjectName)\bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\build\windows\$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <!-- .NET Framework is part of Windows, so there is nothing to install. -->
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
