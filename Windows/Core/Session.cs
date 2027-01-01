@@ -24,8 +24,12 @@ public sealed class Session(Layouts layouts, Model model)
     /// What repeated presses go through. The last option is always the text as it was.
     List<List<Stroke>>? cycle;
     int cycleAt;
+    /// The declined words that the option now showing flips.
+    HashSet<string> forgiven = [];
     /// An automatic fix that is still the last thing that happened.
     (string Word, int At, Lang Lang)? justFixed;
+    /// A word the user erased right after we fixed it, as it was typed, and where it stood.
+    (string Word, int At)? erased;
     bool leaveAlone;
     readonly HashSet<string> declined = [];
     /// We already fixed something in this text, so the writer is not minding the layout.
@@ -40,31 +44,34 @@ public sealed class Session(Layouts layouts, Model model)
     public string Text => Join(strokes);
     public bool IsEmpty => strokes.Count == 0;
 
-    public void Reset() { strokes = []; cycle = null; justFixed = null; leaveAlone = false; fixedBefore = false; }
+    public void Reset() { strokes = []; EndCycle(); justFixed = null; erased = null; leaveAlone = false; fixedBefore = false; }
+
+    /// Something else happened, so the next press starts over. What the last one flipped stays forgiven.
+    void EndCycle() { cycle = null; forgiven = []; }
 
     /// What the last fix replaced outlives a reset, as a slow program may still be showing it. This is for when that is over.
     public void ForgetReplaced() => replaced = "";
 
     public void Type(int code, bool shift, bool caps, string shown, Lang current)
     {
-        cycle = null; justFixed = null;
+        EndCycle(); justFixed = null;
         strokes.Add(layouts.Stroke(code, shift, caps, shown, IsEmpty ? current : strokes[strokes.Count - 1].Lang));
         if (strokes.Count > Limit) strokes.RemoveRange(0, strokes.Count - Limit);
     }
 
     public void Backspace()
     {
-        cycle = null;
+        EndCycle();
         while (strokes.Count > 0 && RemoveLast().Shown.Length == 0) { }
-        DeclineIfDeleted();
+        NoteErased();
     }
 
     public void DeleteWord()
     {
-        cycle = null;
+        EndCycle();
         while (strokes.Count > 0 && strokes[strokes.Count - 1].IsSpace) RemoveLast();
         while (strokes.Count > 0 && !strokes[strokes.Count - 1].IsSpace) RemoveLast();
-        DeclineIfDeleted();
+        NoteErased();
     }
 
     Stroke RemoveLast()
@@ -74,8 +81,8 @@ public sealed class Session(Layouts layouts, Model model)
         return last;
     }
 
-    /// Correcting a letter is fine; deleting the whole word we fixed means it should not have been.
-    void DeclineIfDeleted() { if (justFixed is { } fix && strokes.Count <= fix.At) DeclineFix(); }
+    /// Erasing the whole word we fixed is usually a change of mind. Only typing it again says it should not have been fixed.
+    void NoteErased() { if (justFixed is { } fix && strokes.Count <= fix.At) { erased = (fix.Word, fix.At); justFixed = null; } }
 
     /// Adopts text already in the box, for when we did not see it being typed.
     public void Load(string textBeforeCaret)
@@ -109,6 +116,7 @@ public sealed class Session(Layouts layouts, Model model)
         if (options.Count == 0) return null;
         strokes = options[0];
         (cycle, cycleAt) = ([.. options, original], 0);
+        Forgive();
         return new Edit("", Text, strokes[strokes.Count - 1].Lang);
     }
 
@@ -154,6 +162,7 @@ public sealed class Session(Layouts layouts, Model model)
         string word = Join(judged.GetRange(last.Start, last.End - last.Start));
         var lang = judged[last.End - 1].Lang;
         var meant = Characters.Of(Reading(judged, last, lang.Other()));
+        if (erased == (word, last.Start)) Decline(word);
         // Symbols and scraps of code are not worth a guess.
         int letters = meant.Count(Characters.IsLetter);
         if (letters <= 1 || letters * 2 < meant.Count || declined.Contains(word)) return null;
@@ -171,7 +180,7 @@ public sealed class Session(Layouts layouts, Model model)
     /// Takes a proposal made since the last key. The next press goes back to the original.
     public void Accept(Proposal fix)
     {
-        (cycle, cycleAt) = ([fix.Text, strokes], 0);
+        (cycle, cycleAt, forgiven) = ([fix.Text, strokes], 0, []);
         replaced = Text;
         // A copy, as more will be typed onto it.
         strokes = [.. fix.Text];
@@ -182,16 +191,23 @@ public sealed class Session(Layouts layouts, Model model)
     /// What the next press would do, when an automatic fix was the last thing to happen: take it back.
     public Edit? TakingBack => justFixed != null && cycle != null ? ChangeTo(cycle[(cycleAt + 1) % cycle.Count]) : null;
 
-    /// The user took an automatic fix back: leave this text alone, and that word for as long as we run.
-    /// Returns the layout they were on.
+    /// The user took an automatic fix back: leave this text alone, and that word until they flip it themselves or we quit.
+    /// Returns the layout they were on. Undoing their own flip only brings back what it made us forget.
     public Lang? DeclineFix()
     {
+        declined.UnionWith(forgiven);
         if (justFixed is not { } fix) return null;
-        declined.Add(fix.Word);
+        Decline(fix.Word);
+        return fix.Lang;
+    }
+
+    void Decline(string word)
+    {
+        declined.Add(word);
         justFixed = null;
+        erased = null;
         fixedBefore = false;
         leaveAlone = true;
-        return fix.Lang;
     }
 
     Edit Advance()
@@ -202,7 +218,22 @@ public sealed class Session(Layouts layouts, Model model)
         if (leaveAlone) DeclineFix();
         var edit = ChangeTo(cycle[cycleAt]);
         strokes = [.. cycle[cycleAt]];
+        Forgive();
         return edit;
+    }
+
+    /// Flipping a word by hand says that fixing it is right after all, unless the next press turns it back.
+    void Forgive()
+    {
+        var original = cycle![cycle.Count - 1];
+        declined.UnionWith(forgiven);
+        forgiven = [];
+        foreach (var w in Words(original, 0, original.Count))
+        {
+            string word = Join(original.GetRange(w.Start, w.End - w.Start));
+            if (word != Join(strokes.GetRange(w.Start, w.End - w.Start)) && declined.Contains(word)) forgiven.Add(word);
+        }
+        declined.ExceptWith(forgiven);
     }
 
     Edit ChangeTo(List<Stroke> next)

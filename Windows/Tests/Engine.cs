@@ -203,6 +203,34 @@ static partial class Tests
         Check("two languages without switching", s.Text, bothWays);
         Check($"and only {late} of {bothWays.Count(c => c == ' ')} words were ever wrong", (late <= 4).ToString(), "True");
 
+        // A fix taken back is remembered, until the same word is flipped by hand.
+        string Auto(string meant, Lang layout = Lang.En, bool goingOn = false)
+        {
+            if (!goingOn) Fresh();
+            Type(meant, layout);
+            if (s.AutomaticFix(paused: false) is { } fix) s.Accept(fix);
+            return s.Text;
+        }
+        Check("fixed without asking", Auto("שלום "), "שלום "); s.DeclineFix();
+        Check("taken back, so left alone", Auto("שלום "), "akuo ");
+        s.Press(); Check("flipped by hand, so fixed again", Auto("שלום "), "שלום ");
+        s.Press(); Check("taken back with a press", Auto("שלום "), "akuo ");
+        while (s.Press()?.Lang != Lang.En) { }
+        Check("flipped by hand and back changes nothing", Auto("שלום "), "akuo ");
+        s.Press(); s.DeclineFix(); Check("nor does flipping by hand and undoing it", Auto("שלום "), "akuo ");
+        Fresh(); Type("תודה ", Lang.En); s.Press(); Check("nor does flipping another word", Auto("שלום "), "akuo ");
+        s.Press("akuo"); Check("flipped in a selection, so fixed again", Auto("שלום "), "שלום ");
+        s.Press(); s.Press(); Check("taken back, then wanted after all", Auto("שלום "), "שלום ");
+
+        // Erasing a fixed word may be a change of mind. Typing the same one again is not.
+        void Erase(int count) { for (int i = 0; i < count; i++) s.Backspace(); }
+        Erase(5); Check("erased to write something else, which is fixed too", Auto("how are you ", Lang.He, goingOn: true), "how are you ");
+        Check("and the erased word is not remembered", Auto("שלום "), "שלום ");
+        s.DeleteWord(); Check("erased at once to write something else", Auto("תודה ", goingOn: true), "תודה ");
+        Auto("שלום "); Erase(5); Check("erased and typed again, so left alone", Auto("שלום ", goingOn: true), "akuo ");
+        Check("along with the rest of that text", Auto("תודה ", goingOn: true), "akuo ,usv ");
+        Check("and remembered", Auto("שלום "), "akuo ");
+
         Fresh(); s.Load("I told him akuo nv eurv"); Check("text we never saw typed", s.Press()?.Insert, "שלום מה קורה");
         Fresh(); Check("nothing typed", s.Press()?.Insert, null);
 

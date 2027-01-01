@@ -265,6 +265,8 @@ static partial class Tests
         await d.DoubleTap(); Check("automatic: double-tap takes it back", d.Box, "akuo "); Check("automatic: and the layout", d.On.ToString(), "En");
         await d.Type("מה קורה "); await d.Pause(); Check("automatic: then it keeps out of that text", d.Box, "akuo nv eurv ");
         d.Clear(Lang.En); await d.Type("שלום "); await d.Pause(); Check("automatic: and remembers that word", d.Box, "akuo ");
+        await d.DoubleTap(); Check("automatic: which can still be flipped by hand", d.Box, "שלום ");
+        d.Clear(Lang.En); await d.Type("שלום "); await d.Pause(); Check("automatic: and is then fixed again", d.Box, "שלום ");
 
         d.Clear(Lang.En); await d.Type("תודה "); await d.Settle(); d.Ctrl(Keys.Z, 44); await d.Settle(); Check("automatic: Ctrl+Z takes it back", d.Box, ",usv "); Check("automatic: Ctrl+Z brings the layout back", d.On.ToString(), "En"); Check("automatic: and lets go of Ctrl", d.StillDown, "");
         await Task.Delay(100); Check("automatic: and it stays", d.On.ToString(), "En");
@@ -278,8 +280,16 @@ static partial class Tests
 
         d.Clear(Lang.En); await d.Type("בבקשה "); await d.Settle(); d.Backspace(); d.Backspace(); await d.Settle(); await d.Type("ה ועוד "); await d.Settle();
         Check("automatic: correcting a letter is not taking it back", d.Box, "בבקשה ועוד ");
-        d.Clear(Lang.En); await d.Type("מחר "); await d.Settle(); d.Ctrl(Keys.Back, 14); await d.Settle(); d.On = Lang.En; await d.Type("מחר "); await d.Pause();
-        Check("automatic: deleting the word is taking it back", d.Box, "njr ");
+
+        d.Clear(Lang.En); await d.Type("אנחנו "); await d.Settle(); Check("automatic: a word that will be erased", d.Box, "אנחנו ");
+        for (int i = 0; i < 6; i++) d.Backspace(); await d.Settle(); await d.Type("how are you "); await d.Pause();
+        Check("automatic: erasing a fixed word is not taking it back", d.Box, "how are you ");
+        d.Clear(Lang.En); await d.Type("אנחנו "); await d.Settle(); Check("automatic: nor is the word remembered", d.Box, "אנחנו ");
+        // Any sooner, the language key would be taken for a late one.
+        for (int i = 0; i < 6; i++) d.Backspace(); await Task.Delay(900); d.On = Lang.En; await d.Type("אנחנו "); await d.Pause();
+        Check("automatic: until it is typed again the same way", d.Box, "tbjbu ");
+        d.Clear(Lang.En); await d.Type("בדרך "); await d.Settle(); Check("automatic: a word that will be erased at once", d.Box, "בדרך ");
+        d.Ctrl(Keys.Back, 14); await Task.Delay(900); d.On = Lang.En; await d.Type("בדרך "); await d.Pause(); Check("automatic: and typed again the same way", d.Box, "csrl ");
     }
 
     /// Keys pressed or held while the text is being replaced.
