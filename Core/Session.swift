@@ -15,6 +15,8 @@ public final class Session {
     private var cycle: (options: [[Stroke]], index: Int, forgiven: Set<String>)?
     /// An automatic fix that is still the last thing that happened.
     private var justFixed: (word: String, at: Int, lang: Lang)?
+    /// A word the user erased right after we fixed it, as it was typed, and where it stood.
+    private var erased: (word: String, at: Int)?
     private var leaveAlone = false, declined: Set<String> = []
     /// We already fixed something in this text, so the writer is not minding the layout.
     private var fixedBefore = false
@@ -30,7 +32,7 @@ public final class Session {
 
     public var isEmpty: Bool { strokes.isEmpty }
 
-    public func reset() { strokes = []; cycle = nil; justFixed = nil; leaveAlone = false; fixedBefore = false }
+    public func reset() { strokes = []; cycle = nil; justFixed = nil; erased = nil; leaveAlone = false; fixedBefore = false }
 
     public func type(code: UInt16, shift: Bool, caps: Bool, shown: String, current: Lang) {
         cycle = nil; justFixed = nil
@@ -41,18 +43,18 @@ public final class Session {
     public func backspace() {
         cycle = nil
         while let last = strokes.popLast(), last.shown.isEmpty {}
-        declineIfDeleted()
+        noteErased()
     }
 
     public func deleteWord() {
         cycle = nil
         while strokes.last?.isSpace == true { strokes.removeLast() }
         while let last = strokes.last, !last.isSpace { strokes.removeLast() }
-        declineIfDeleted()
+        noteErased()
     }
 
-    /// Correcting a letter is fine; deleting the whole word we fixed means it should not have been.
-    private func declineIfDeleted() { if let fix = justFixed, strokes.count <= fix.at { declineFix() } }
+    /// Erasing the whole word we fixed is usually a change of mind. Only typing it again says it should not have been fixed.
+    private func noteErased() { if let fix = justFixed, strokes.count <= fix.at { erased = (fix.word, fix.at); justFixed = nil } }
 
     /// Adopts text already in the box, for when we did not see it being typed.
     public func load(textBeforeCaret text: String) {
@@ -114,6 +116,7 @@ public final class Session {
         let judged = Array(strokes[..<end])
         guard let last = words(in: judged, 0..<end).last, !hasForeignLetters(judged[last]) else { return nil }
         let word = text(Array(judged[last])), lang = judged[last.upperBound - 1].lang, meant = text(judged[last], as: lang.other)
+        if let erased, erased == (word, last.lowerBound) { decline(word) }
         // Symbols and scraps of code are not worth a guess.
         let letters = meant.count(where: \.isLetter)
         guard letters > 1, letters * 2 >= meant.count, !declined.contains(word) else { return nil }
@@ -138,11 +141,16 @@ public final class Session {
     @discardableResult public func declineFix() -> Lang? {
         declined.formUnion(cycle?.forgiven ?? [])
         guard let fix = justFixed else { return nil }
-        declined.insert(fix.word)
+        decline(fix.word)
+        return fix.lang
+    }
+
+    private func decline(_ word: String) {
+        declined.insert(word)
         justFixed = nil
+        erased = nil
         fixedBefore = false
         leaveAlone = true
-        return fix.lang
     }
 
     private func advance() -> Edit {

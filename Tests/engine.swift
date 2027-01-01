@@ -117,8 +117,9 @@ import Foundation
         check("and only \(late) of \(bothWays.count { $0 == " " }) words were ever wrong", String(late <= 4), "true")
 
         // A fix taken back is remembered, until the same word is flipped by hand.
-        func auto(_ meant: String) -> String {
-            fresh(); type(meant, layout: .en)
+        func auto(_ meant: String, on layout: Lang = .en, goingOn: Bool = false) -> String {
+            if !goingOn { fresh() }
+            type(meant, layout: layout)
             if let fix = s.automaticFix(paused: false) { s.accept(fix) }
             return s.strokes.map(\.shown).joined()
         }
@@ -131,6 +132,15 @@ import Foundation
         fresh(); type("תודה ", layout: .en); _ = s.press(); check("nor does flipping another word", auto("שלום "), "akuo ")
         _ = s.press(selection: "akuo"); check("flipped in a selection, so fixed again", auto("שלום "), "שלום ")
         _ = s.press(); _ = s.press(); check("taken back, then wanted after all", auto("שלום "), "שלום ")
+
+        // Erasing a fixed word may be a change of mind. Typing the same one again is not.
+        func erase(_ count: Int) { for _ in 0..<count { s.backspace() } }
+        erase(5); check("erased to write something else, which is fixed too", auto("how are you ", on: .he, goingOn: true), "how are you ")
+        check("and the erased word is not remembered", auto("שלום "), "שלום ")
+        s.deleteWord(); check("erased at once to write something else", auto("תודה ", goingOn: true), "תודה ")
+        _ = auto("שלום "); erase(5); check("erased and typed again, so left alone", auto("שלום ", goingOn: true), "akuo ")
+        check("along with the rest of that text", auto("תודה ", goingOn: true), "akuo ,usv ")
+        check("and remembered", auto("שלום "), "akuo ")
 
         fresh(); s.load(textBeforeCaret: "I told him akuo nv eurv"); check("text we never saw typed", s.press()?.insert ?? "nil", "שלום מה קורה")
         fresh(); check("nothing typed", s.press()?.insert ?? "nil", "nil")

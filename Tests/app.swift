@@ -270,6 +270,13 @@ import WebKit
         desk.clear(.en); await desk.type("בבקשה ", every: 0.02...0.03, &r); await desk.settle(); desk.press(51); desk.press(51); await desk.settle(); await desk.type("ה ועוד ", every: 0.02...0.03, &r); await desk.settle()
         check("automatic: correcting a letter is not taking it back", box.string, "בבקשה ועוד ")
 
+        desk.clear(.en); await desk.type("אנחנו ", every: 0.02...0.03, &r); await desk.settle(); check("automatic: a word that will be erased", box.string, "אנחנו ")
+        for _ in 0..<6 { desk.press(51) }; await desk.settle(); await desk.type("how are you ", every: 0.02...0.03, &r); await desk.settle(pause)
+        check("automatic: erasing a fixed word is not taking it back", box.string, "how are you ")
+        desk.clear(.en); await desk.type("אנחנו ", every: 0.02...0.03, &r); await desk.settle(); check("automatic: nor is the word remembered", box.string, "אנחנו ")
+        for _ in 0..<6 { desk.press(51) }; await desk.settle(); desk.layout = .en; await desk.type("אנחנו ", every: 0.02...0.03, &r); await desk.settle(pause)
+        check("automatic: until it is typed again the same way", box.string, "tbjbu ")
+
         // Keys that matter, pressed while the text is being replaced.
         var ends: Set<String> = []; desk.readable = false
         for _ in 0..<10 { desk.clear(.en); await desk.type("מחכים לך ", every: 0.001...0.002, &r); desk.press(36); await desk.settle(0.2); ends.insert(box.string) }
