@@ -1,0 +1,17 @@
+{
+  "name": "hafuch-promo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "still": "node stills.mjs still.png 1080 48",
+    "preview": "node render.mjs preview.mp4 540 8 2 4 14",
+    "verify": "swiftc -O -parse-as-library ../Core/*.swift verify.swift -o /tmp/hafuch-verify && /tmp/hafuch-verify ../Resources/model.bin",
+    "sound": "python3 audio.py",
+    "render": "node render.mjs master.mp4 1080 48 1 4 8 && ffmpeg -y -i master.mp4 -i audio.wav -c:v libx264 -preset slow -profile:v high -crf 15 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:a aac -b:a 256k -shortest -movflags +faststart hafuch-promo.mp4"
+  },
+  "dependencies": {
+    "three": "^0.180.0",
+    "opentype.js": "2.0.2",
+    "playwright": "1.66.1"
+  }
+}
