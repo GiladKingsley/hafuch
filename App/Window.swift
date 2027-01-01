@@ -8,6 +8,7 @@ struct SettingsView: View {
     let allow: () -> Void
     @State private var atLogin = SMAppService.mainApp.status == .enabled
     @State private var sample = ""
+    @State private var onRight = false
     @State private var listing = false
     @FocusState private var trying: Bool
 
@@ -15,12 +16,10 @@ struct SettingsView: View {
         Form {
             if !settings.allowed { permission }
             Section {
-                Picker("Flip what I just typed", selection: $settings.trigger) {
-                    ForEach(Trigger.allCases, id: \.self) { Text($0.title) }
-                }
+                shortcut
                 Toggle(isOn: $settings.automatic) {
                     Text("Fix as I type")
-                    Text("Flips words by itself when it is sure.\nTo take a fix back, \(gesture) or press ⌘Z.")
+                    Text("Flips words by itself when it is sure.\nTo take a fix back, \(settings.trigger.gesture) or \(settings.trigger.own == nil ? "press " : "")⌘Z.")
                 }
                 if settings.automatic { exceptions }
             }
@@ -42,8 +41,28 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The shortcut, as it reads in the middle of a sentence.
-    private var gesture: String { settings.trigger.title.prefix(1).lowercased() + settings.trigger.title.dropFirst() }
+    @ViewBuilder private var shortcut: some View {
+        if settings.picking {
+            LabeledContent {
+                Text("Press the keys…")
+            } label: {
+                Text("Flipping shortcut")
+                Text("An F key (with fn on a laptop), or ⌘ or ⌃ with a letter or digit. Esc cancels.")
+            }
+        } else {
+            // Nil stands for keys still to be picked.
+            Picker(selection: Binding<Trigger?> { settings.trigger } set: { if let trigger = $0 { settings.trigger = trigger } else { settings.picking = true } }) {
+                ForEach(Trigger.taps + (settings.trigger.own == nil ? [] : [settings.trigger]), id: \.self) { Text($0.title).tag($0 as Trigger?) }
+                Divider()
+                Text("Other keys…").tag(nil as Trigger?)
+            } label: {
+                Text("Flipping shortcut")
+                if settings.stickyKeys, settings.trigger.own == nil {
+                    Text("Sticky Keys is on, so tapping keys like Shift is for macOS. Choose “Other keys…” and press one, such as F8.")
+                }
+            }
+        }
+    }
 
     private var permission: some View {
         Section {
@@ -61,11 +80,19 @@ struct SettingsView: View {
 
     private var tryIt: some View {
         Section("Try it") {
-            TextField("Try it", text: $sample, prompt: Text("Type in the wrong language" + (settings.automatic ? "" : ", then \(gesture)")), axis: .vertical)
+            TextField("Try it", text: $sample, prompt: Text("Type in the wrong language" + (settings.automatic ? "" : ", then \(settings.trigger.gesture)")), axis: .vertical)
                 .labelsHidden().font(.title3).lineLimit(2...4).focused($trying)
+                // Hebrew goes on the right. Aligning the box itself would end the typing, so until then this is up to what macOS puts over it to type in.
+                .multilineTextAlignment(onRight ? .trailing : .leading)
+                .onChange(of: trying) { _, now in if !now { onRight = isHebrew(sample) } }
+                .onReceive(NotificationCenter.default.publisher(for: NSText.didChangeNotification)) {
+                    if let typing = $0.object as? NSTextView { typing.alignment = isHebrew(typing.string) ? .right : .left }
+                }
                 .onAppear { trying = true }
         }
     }
+
+    private func isHebrew(_ text: String) -> Bool { text.first(where: \.isLetter).map(Layouts.isHebrew) ?? false }
 
     private var exceptions: some View {
         let apps = settings.quietApps

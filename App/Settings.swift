@@ -5,9 +5,14 @@ import Observation
 @MainActor @Observable final class Settings {
     @ObservationIgnored private let store = UserDefaults.standard
     /// Whether macOS lets us read and type.
-    var allowed = false
+    var allowed = false { didSet { shortcutChanged() } }
 
-    var trigger: Trigger { didSet { store.set(trigger.rawValue, forKey: "trigger") } }
+    var trigger: Trigger { didSet { store.set(trigger.rawValue, forKey: "trigger"); shortcutChanged() } }
+    /// Waiting for the keys of a new shortcut.
+    var picking = false { didSet { shortcutChanged() } }
+    @ObservationIgnored var shortcutChanged: () -> Void = {}
+    /// Whether tapping Shift and the like is for macOS, as far as we last looked.
+    var stickyKeys = false
     /// Fix text without being asked.
     var automatic: Bool { didSet { store.set(automatic, forKey: "automatic") } }
     /// Apps switched on or off by hand, by bundle identifier; the rest follow `codeApps`.

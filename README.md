@@ -18,7 +18,7 @@
 - **לא יצא מה שרציתם?** עוד פעמיים Shift מציע תיקון אחר, ובסוף חוזר למקור.
 - **אפשר גם לסמן טקסט** ולהפוך רק אותו.
 - **אפשר גם בלי ללחוץ.** מפעילים **Fix as I Type** בתפריט, והפוך מתקן מילים תוך כדי הקלדה, כשהוא בטוח. התיקון לא במקום? פעמיים Shift או ⌘Z (ב־Windows, ‏Ctrl+Z) מבטלים אותו. זה כבוי עד שמפעילים, ולא פועל בטרמינל ובעורכי קוד.
-- יושב בשורת התפריטים, וב־Windows ליד השעון. תחת **Settings** אפשר להחליף את הקיצור ל־⌘ או ל־⌥ הימני (ב־Windows, ל־Ctrl הימני, לפעמיים Ctrl או לכל צירוף מקשים שתבחרו), ולבחור באילו אפליקציות הוא לא יתקן לבד.
+- יושב בשורת התפריטים, וב־Windows ליד השעון. תחת **Settings** אפשר להחליף את הקיצור ל־⌘ או ל־⌥ הימני, או למקשים שתבחרו, כמו ‎⌃⌥H‎ (ב־Windows, ל־Ctrl הימני, לפעמיים Ctrl או לכל צירוף מקשים שתבחרו), ולבחור באילו אפליקציות הוא לא יתקן לבד.
 
 ### התקנה ב־Mac
 
@@ -74,7 +74,7 @@ dotnet build Windows/App -c Release
 - ב־Mac היא מתעלמת משדות סיסמה שמוגנים על ידי macOS. ב־Windows היא מתעלמת משדות שמזדהים כשדות סיסמה, כמו אלה שבדפדפנים. סיסמה שמקלידים בטרמינל לא מזדהה ככה.
 - באפליקציות שלא חושפות את הטקסט המסומן, ובטקסטים ארוכים, היא משתמשת לרגע בלוח ההעתקה ומחזירה אותו לקדמותו. אם היסטוריית הלוח של Windows פועלת, טקסט מסומן שהועתק ככה עשוי להופיע בה.
 
-כל הקוד שרץ באפליקציה נמצא בתיקיות [App](App) ו־[Core](Core), בערך 1,400 שורות. הקוד של Windows נמצא ב־[Windows/App](Windows/App) וב־[Windows/Core](Windows/Core), בערך 3,200 שורות.
+כל הקוד שרץ באפליקציה נמצא בתיקיות [App](App) ו־[Core](Core), בערך 1,550 שורות. הקוד של Windows נמצא ב־[Windows/App](Windows/App) וב־[Windows/Core](Windows/Core), בערך 3,200 שורות.
 
 ### למה צריך מודל?
 
@@ -118,7 +118,7 @@ Typed Hebrew on the English layout, or the other way round? Double-tap Shift. Ha
 - **Not what you wanted?** Double-tap again for another reading, and finally the original.
 - **Select text** to flip just that.
 - **Or press nothing at all.** Turn on **Fix as I Type** in the menu, and Hafuch flips words while you type, when it is sure. Not what you wanted? Double-tap Shift or ⌘Z (Ctrl+Z on Windows) takes it back. It is off until you turn it on, and stays out of terminals and code editors.
-- Lives in the menu bar, or next to the clock on Windows. Under **Settings** you can change the shortcut to the right ⌘ or right ⌥ key (on Windows: right Ctrl, double-tap Ctrl, or any keys you pick), and choose the apps where it should not fix anything by itself.
+- Lives in the menu bar, or next to the clock on Windows. Under **Settings** you can change the shortcut to the right ⌘ or right ⌥ key, or keys you pick, like ⌃⌥H (on Windows: right Ctrl, double-tap Ctrl, or any keys you pick), and choose the apps where it should not fix anything by itself.
 
 ### Install on a Mac
 
@@ -166,7 +166,7 @@ An app that sees your typing owes you an explanation:
 - On a Mac it ignores password fields protected by macOS. On Windows it ignores boxes that say they are for a password, like those in browsers. A password typed in a terminal does not say so.
 - In apps that do not expose the selected text, and for long texts, it borrows the clipboard for a moment and puts it back. If you keep a clipboard history on Windows, selected text that had to be copied this way may show up in it.
 
-All the code that runs in the app is in [App](App) and [Core](Core), about 1,400 lines. The code for Windows is in [Windows/App](Windows/App) and [Windows/Core](Windows/Core), about 3,200 lines.
+All the code that runs in the app is in [App](App) and [Core](Core), about 1,550 lines. The code for Windows is in [Windows/App](Windows/App) and [Windows/Core](Windows/Core), about 3,200 lines.
 
 ### Why does this need a model?
 

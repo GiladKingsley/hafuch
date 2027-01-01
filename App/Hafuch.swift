@@ -15,6 +15,10 @@ import SwiftUI
     /// The layout an automatic fix switched to, and when.
     private var switched: (to: Lang, at: Date)?
     private(set) var window: NSWindow?
+    /// The last key pressed, if that was for the user's own shortcut.
+    private var taken: UInt16?
+    /// Sees the keys and clicks in our own window while the user picks a shortcut.
+    private var picker: Any?
 
     func applicationDidFinishLaunching(_: Notification) {
         guard let layouts = Layouts(), let url = Bundle.main.url(forResource: "model", withExtension: "bin"), let model = try? Model(contentsOf: url) else {
@@ -43,6 +47,8 @@ import SwiftUI
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainActor.assumeIsolated { self?.checkAccess() } }
         }
         NSApp.mainMenu = Self.shortcuts()
+        HotKey.pressed = { [weak self] in self?.shortcutPressed() }
+        settings.shortcutChanged = { [weak self] in self?.listenForShortcut() }
         start()
         if !settings.allowed { showSettings() }
     }
@@ -108,11 +114,16 @@ import SwiftUI
             if taps.trigger != settings.trigger { taps.trigger = settings.trigger }
             guard let own = Self.modifiers[code] else { return taps.interrupt() }
             let others = flags.intersection([.maskShift, .maskCommand, .maskAlternate, .maskControl]).subtracting(own)
-            if taps.modifier(code, down: flags.contains(own), othersHeld: !others.isEmpty, at: Double(event.timestamp) / 1e9) { fix() }
+            if taps.modifier(code, down: flags.contains(own), othersHeld: !others.isEmpty, at: Double(event.timestamp) / 1e9),
+               !settings.picking, !Outside.world.stickyKeys() { fix() }
         case .keyDown:
             taps.interrupt()
             pause?.cancel()
             if Outside.world.isPassword() { return forget() }
+            // The user's own shortcut passes here too, but it is `shortcutPressed` that acts on it. Nothing else gets to see that key
+            // until it is let go, even if it goes on repeating after Command and the like are. Nor what is pressed while picking another.
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { taken = settings.trigger.own == Combination(code: code, flags: flags) ? code : nil }
+            if code == taken || settings.picking { return }
             key(code, flags, event)
         default:  // A click may have moved the caret.
             taps.interrupt()
@@ -160,14 +171,47 @@ import SwiftUI
         watch(afterSpace: code == UInt16(kVK_Space))
     }
 
+    // MARK: The user's own shortcut
+
+    /// Not while a new one is being picked, so that the same keys can be picked again.
+    private func listenForShortcut() {
+        Outside.world.hotKey(settings.allowed && !settings.picking ? settings.trigger.own : nil)
+        if settings.picking, picker == nil {
+            picker = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                nonisolated(unsafe) let event = event
+                return MainActor.assumeIsolated { self?.pick(event) ?? true } ? event : nil
+            }
+        } else if !settings.picking, let picker {
+            NSEvent.removeMonitor(picker)
+            self.picker = nil
+        }
+    }
+
+    /// Takes the next keys that will do, until the user changes their mind. True when the event is not for us.
+    func pick(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown else { settings.picking = false; return true }
+        let keys = Combination(code: event.keyCode, flags: CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue)))
+        if keys.isUsable { settings.trigger = .own(keys) }
+        if keys.isUsable || Int(event.keyCode) == kVK_Escape { settings.picking = false }
+        return false
+    }
+
+    func shortcutPressed() {
+        taps.interrupt()
+        pause?.cancel()
+        fix(hurried: true)
+    }
+
     // MARK: Fixing when asked
 
-    private func fix() {
+    /// `hurried`: macOS brings us a hot key by another way than the letters before it, which may still be on theirs.
+    private func fix(hurried: Bool = false) {
         guard !busy, !Outside.world.isPassword() else { return NSSound.beep() }
         busy = true
         switched = nil
         Task {
             hold.begin()
+            if hurried { await caughtUp() }
             let lang = await apply()
             await letGo(lang)
             busy = false
@@ -340,7 +384,11 @@ import SwiftUI
         Outside.world.show(window!)
     }
 
-    func windowWillClose(_: Notification) { window = nil }
+    func windowDidBecomeKey(_: Notification) { settings.stickyKeys = Outside.world.stickyKeys() }
+
+    func windowDidResignKey(_: Notification) { settings.picking = false }
+
+    func windowWillClose(_: Notification) { settings.picking = false; window = nil }
 
     /// Opening the app again is a way in when the menu bar is too full to show the icon.
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool { showSettings(); return false }

@@ -13,6 +13,14 @@ struct Outside: @unchecked Sendable {
     var language: () -> Lang = { Layouts.currentLang() }
     /// A password box has the keyboard, in any app.
     var isPassword: () -> Bool = { IsSecureEventInputEnabled() }
+    /// Sticky Keys is for pressing Shift, Command and the like and then another key, rather than both at once. Tapping them then holds them down.
+    var stickyKeys: () -> Bool = {
+        let domain = "com.apple.universalaccess" as CFString
+        CFPreferencesAppSynchronize(domain)
+        return CFPreferencesGetAppBooleanValue("stickyKey" as CFString, domain, nil)
+    }
+    /// Takes these keys from every app and reports them to `HotKey.pressed`. With nil, leaves them all alone.
+    var hotKey: @MainActor (Combination?) -> Void = { HotKey.set($0) }
     /// macOS may refuse to make a menu-bar app the active one, which would leave the window behind everything else.
     var show: @MainActor (NSWindow) -> Void = { $0.makeKeyAndOrderFront(nil); $0.orderFrontRegardless(); NSApp.activate(ignoringOtherApps: true) }
     nonisolated(unsafe) static var world = Outside()
@@ -64,6 +72,23 @@ enum Keyboard {
             if let text { let units = Array(text.utf16); e.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units) }
             return e
         }
+    }
+}
+
+/// The keys the user picked as the shortcut. macOS tells us about them instead of the app in front, once however long they are held, and asks for no permission.
+@MainActor enum HotKey {
+    static var pressed: () -> Void = {}
+    private static var current: EventHotKeyRef?, handler: EventHandlerRef?
+
+    static func set(_ keys: Combination?) {
+        if let current { UnregisterEventHotKey(current) }
+        current = nil
+        guard let keys else { return }
+        if handler == nil {
+            var kind = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            InstallEventHandler(GetEventDispatcherTarget(), { _, _, _ in MainActor.assumeIsolated { HotKey.pressed() }; return noErr }, 1, &kind, nil, &handler)
+        }
+        RegisterEventHotKey(UInt32(keys.code), UInt32(keys.modifiers), EventHotKeyID(signature: 0x4841_4655, id: 1), GetEventDispatcherTarget(), 0, &current)
     }
 }
 

@@ -120,6 +120,7 @@ import Foundation
         fresh(); check("nothing typed", s.press()?.insert ?? "nil", "nil")
 
         try taps()
+        combinations(layouts)
         print("\(checks - failures)/\(checks) behaviour checks pass")
         accuracy(layouts, model)
         exit(failures == 0 ? 0 : 1)
@@ -143,6 +144,26 @@ import Foundation
         check("right command alone", String(run(.rightCommand, [(54, true, 0), (54, false, 0.1)])), "1")
         check("right command shortcut", String(run(.rightCommand, [(54, true, 0), (nil, true, 0.05), (54, false, 0.1)])), "0")
         check("right command held", String(run(.rightCommand, [(54, true, 0), (54, false, 0.9)])), "0")
+    }
+
+    static func combinations(_ layouts: Layouts) {
+        for good in ["F8", "⇧F8", "F17", "F20", "⌃⌥H", "⌃⌥⇧⌘9", "⌃C", "⌘B", "⇧⌘Z", "⌥⌘W", "⌘0"] { check("shortcut \(good)", Combination(good)?.description ?? "no", good) }
+        for bad in ["", "H", "⇧H", "⌥H", "⌥⇧9", "⌘A", "⌘C", "⌘V", "⌘X", "⌘Z", "⌘Q", "⌘W", "F18", "F19", "⌃⌥F18", "⌃", "⌥⌃H", "⌃⌃H", "⌃-", "⌃ ", "⌃ה", "doubleShift"] {
+            check("not a shortcut: \(bad)", Combination(bad)?.description ?? "no", "no")
+        }
+        // Named after the key, whatever it types now.
+        var named = 0
+        for code in UInt16(0)...50 {
+            let keys = Combination(code: code, flags: .maskControl)
+            if keys.isUsable { named += 1; check("the name of key \(code)", keys.description, "⌃" + layouts.printed(code, shift: false, on: .en).uppercased()) }
+        }
+        check("all letters and digits have one", String(named), "36")
+        check("Caps Lock and Fn do not count", Combination(code: 100, flags: [.maskShift, .maskAlphaShift, .maskSecondaryFn]).description, "⇧F8")
+
+        func read(_ kept: String) -> String { Trigger(rawValue: kept).map { "\($0.rawValue): \($0.gesture)" } ?? "none" }
+        check("kept by 1.1", read("rightOption"), "rightOption: tap right ⌥ Option")
+        check("own keys are kept", read("⌃⌥H"), "⌃⌥H: press ⌃⌥H")
+        check("settings that make no sense", read("⌘C") + read("own") + read(""), "nonenonenone")
     }
 
     /// How often the first press gets the whole line right, for accidents people actually have.
