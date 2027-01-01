@@ -11,6 +11,12 @@ struct Outside: @unchecked Sendable {
     var destination: () -> (app: String?, isText: Bool) = { Field.destination(timeout: 0.05) }
     var frontApp: @MainActor () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
     var language: () -> Lang = { Layouts.currentLang() }
+    /// Whether macOS keeps the repeats of a held letter from this app, as it does unless the user switched that off, for all apps or for one.
+    var typesHeldOnce: (_ app: String?) -> Bool = { app in
+        var isSet = DarwinBoolean(false)
+        let on = CFPreferencesGetAppBooleanValue("ApplePressAndHoldEnabled" as CFString, app as CFString? ?? kCFPreferencesCurrentApplication, &isSet)
+        return on || !isSet.boolValue
+    }
     /// A password box has the keyboard, in any app.
     var isPassword: () -> Bool = { IsSecureEventInputEnabled() }
     /// macOS may refuse to make a menu-bar app the active one, which would leave the window behind everything else.

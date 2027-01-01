@@ -228,6 +228,18 @@ import WebKit
             while lock.withLock({ !stream.isEmpty }) { try? await Task.sleep(for: .milliseconds(2)) }
             try? await Task.sleep(for: .seconds(0.01 + lag))
         }
+        /// A key held down. The app under test hears every repeat, whatever the box makes of them.
+        func hold(_ code: UInt16, repeats: Int, typed: Bool) async {
+            press(code)
+            for _ in 0..<repeats {
+                try? await Task.sleep(for: .milliseconds(5))
+                let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)!, units = Array(([51: "\u{7f}"][code] ?? L.typed(code, shift: false, caps: false, on: layout)).utf16)
+                e.flags = []; e.setIntegerValueField(.keyboardEventAutorepeat, value: 1); e.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                if typed { lock.withLock { stream.append(e) } }
+                let heard = e.copy()!
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.app.handle(.keyDown, heard) } }
+            }
+        }
         /// Types on and on by position, the way someone does who is not looking.
         func type(_ meant: String, every gap: ClosedRange<Double>, _ r: inout some RandomNumberGenerator) async {
             for k in L.strokes(from: meant) {
@@ -336,5 +348,29 @@ import WebKit
         }
         check("automatic: fast typing comes out whole", "\(fixed) of \(rounds)", "\(rounds) of \(rounds)")
         desk.lag = 0; desk.readable = true; desk.tellsLate = 0; desk.oldLetters = false
+        await heldKeys(app, desk)
+    }
+
+    /// Keys held down. What gets typed was measured on macOS 26, in a text view and a web page: letters and digits once, in both languages, and the rest over and over.
+    @MainActor static func heldKeys(_ app: Hafuch, _ desk: Desk) async {
+        let box = desk.box, typesHeldOnce = Outside.world.typesHeldOnce; var r = Seeded(s: 7)
+        defer { Outside.world.typesHeldOnce = typesHeldOnce; desk.readable = true }
+        func typed(_ before: String, _ word: String, held: Int, typed: Bool) async {
+            desk.clear(.en); await desk.type(before + word.dropLast(), every: 0.003...0.005, &r); await desk.hold(app.layouts.strokes(from: word).last!.code, repeats: held, typed: typed); await desk.settle()
+        }
+        for readable in [true, false] {
+            desk.readable = readable; app.settings.automatic = false; Outside.world.typesHeldOnce = { _ in true }
+            let how = readable ? "" : ", when the box cannot be read"
+            await typed("see you ", "שלום", held: 8, typed: false); await desk.doubleTap(); check("held: a letter is typed once\(how)", box.string, "see you שלום")
+            desk.clear(.en); await desk.type("12 ", every: 0.003...0.005, &r); await desk.hold(25, repeats: 6, typed: false); await desk.type(" שלום", every: 0.003...0.005, &r); await desk.settle(); await desk.doubleTap(); check("held: so is a digit\(how)", box.string, "12 9 שלום")
+            desk.clear(.en); await desk.type("see you", every: 0.003...0.005, &r); await desk.hold(24, repeats: 6, typed: true); await desk.type(" שלום", every: 0.003...0.005, &r); await desk.hold(49, repeats: 3, typed: true); await desk.settle(); await desk.doubleTap()
+            check("held: symbols and spaces repeat\(how)", box.string, "see you======= שלום    ")
+            desk.clear(.en); await desk.type("see you שלום עולם", every: 0.003...0.005, &r); await desk.hold(51, repeats: 4, typed: true); await desk.settle(); await desk.doubleTap(); check("held: so does Backspace\(how)", box.string, "see you שלום")
+            Outside.world.typesHeldOnce = { _ in false }; await typed("see you ", "שלום", held: 3, typed: true); await desk.doubleTap(); check("held: with that switched off, letters do too\(how)", box.string, "see you שלוםםםם")
+            // Terminals do as they like, whatever the user chose.
+            Outside.world.typesHeldOnce = { _ in true }; await typed("see you ", "שלום", held: 8, typed: true); await desk.doubleTap(); check("held: nothing before the word is lost, if an app repeats after all\(how)", String(box.string.hasPrefix("see you ")), "true")
+            app.settings.automatic = true
+            await typed("see you ", "עכשיו", held: 8, typed: false); await desk.settle(Hafuch.pauseLength + 0.15); check("held: fixed after a pause\(how)", box.string, "see you עכשיו")
+        }
     }
 }
