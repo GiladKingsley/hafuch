@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Core\*.cs" LinkBase="Core" />
+    <!-- The real app, but not the parts that listen to this PC or show anything on it. -->
+    <Compile Include="..\App\App.cs;..\App\Keyboard.cs;..\App\Outside.cs;..\App\Field.cs;..\App\Clipboard.cs;..\App\Settings.cs;..\App\Shortcut.cs" LinkBase="App" />
+    <EmbeddedResource Include="..\..\Resources\model.bin" LogicalName="model.bin" />
+  </ItemGroup>
+</Project>

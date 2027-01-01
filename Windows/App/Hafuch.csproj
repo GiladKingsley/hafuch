@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Hafuch</AssemblyName>
+    <Version>1.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Hafuch</Product>
+    <AssemblyTitle>Hafuch</AssemblyTitle>
+    <Company>Gilad Kingsley</Company>
+    <Copyright>MIT License</Copyright>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Icons\hafuch.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <!-- Otherwise a second file would be needed next to the program. -->
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Core\*.cs" LinkBase="Core" />
+    <EmbeddedResource Include="..\..\Resources\model.bin" LogicalName="model.bin" />
+    <EmbeddedResource Include="Icons\*.ico" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -22,9 +22,10 @@ import WebKit
     @MainActor static func run() async {
         nonisolated(unsafe) var sent: [CGEvent] = []
         var layout = "none", shown: [NSWindow] = [], typingOn = Lang.en
+        UserDefaults.standard.removeObject(forKey: "trigger")  // in case the last run broke off
         Outside.world = Outside(post: { sent.append($0) }, select: { s in
             layout = Unmanaged<AnyObject>.fromOpaque(TISGetInputSourceProperty(s, kTISPropertyInputSourceID)).takeUnretainedValue() as! String
-        }, askForAccess: {}, field: { _ in nil }, destination: { ("test", true) }, frontApp: { nil }, language: { typingOn }, isPassword: { false }, show: { shown.append($0) })
+        }, askForAccess: {}, field: { _ in nil }, destination: { ("test", true) }, frontApp: { nil }, language: { typingOn }, isPassword: { false }, stickyKeys: { false }, hotKey: { _ in }, show: { shown.append($0) })
 
         let app = Hafuch()
         app.applicationDidFinishLaunching(Notification(name: .init("test")))
@@ -138,8 +139,8 @@ import WebKit
             check("WebKit \(name): Shift+A on Hebrew", await read(), "Anna is here")
         }
         window.makeFirstResponder(text)
-        await automatic(app, text)
-        await tryItBox(app)
+        let only = ProcessInfo.processInfo.environment["ONLY"]
+        for (name, group) in [("automatic", { await automatic(app, text) }), ("own", { await ownKeys(app, text) }), ("box", { await tryItBox(app) })] as [(String, @MainActor () async -> Void)] where only == nil || only == name { await group() }
     }
 
     /// The box in the settings window, both ways of fixing.
@@ -153,9 +154,68 @@ import WebKit
         let desk = Desk(app, box); var r = Seeded(s: 7)
         desk.clear(.en); await desk.type("שלום מה קורה", every: 0.02...0.03, &r); await desk.settle(); await desk.doubleTap()
         check("settings: double-tap in the box", box.string, "שלום מה קורה")
+        check("settings: Hebrew is on the right, and can go on", "\(box.alignment == .right) \(window.firstResponder === box)", "true true")
+        window.makeFirstResponder(nil); try? await Task.sleep(for: .seconds(0.1)); check("settings: also once the box is left", String(field.alignment == .right), "true"); window.makeFirstResponder(field)
         app.settings.automatic = true; defer { app.settings.automatic = false }
         desk.clear(.he); await desk.type("see you there ", every: 0.02...0.03, &r); await desk.settle(Hafuch.pauseLength + 0.15)
         check("settings: fixing as you type in the box", box.string, "see you there ")
+        check("settings: English is on the left", "\(box.alignment == .left) \(window.firstResponder === box)", "true true")
+        func says() -> String { field.placeholderAttributedString?.string ?? field.placeholderString ?? "nothing" }
+        check("settings: says what to press", says(), "Type in the wrong language, then double-tap ⇧ Shift")
+        settings.trigger = .own(Combination("⌃⌥H")!); try? await Task.sleep(for: .seconds(0.1))
+        check("settings: also when that is the user's own choice", says(), "Type in the wrong language, then press ⌃⌥H"); settings.trigger = .doubleShift
+    }
+
+    /// Keys the user picked, and the picking.
+    @MainActor static func ownKeys(_ app: Hafuch, _ box: NSTextView) async {
+        let desk = Desk(app, box), settings = app.settings; var r = Seeded(s: 7)
+        defer { settings.picking = false; settings.trigger = .doubleShift }
+        let h: UInt16 = 4, f8: UInt16 = 100, both: CGEventFlags = [.maskControl, .maskAlternate]
+        func inStep() -> String { box.string == app.session.strokes.map(\.shown).joined() ? box.string : "\(box.string), but known as \(app.session.strokes.map(\.shown).joined())" }
+
+        settings.trigger = .own(Combination("⌃⌥H")!); settings.allowed = false
+        check("own keys: without access, they are left to others", desk.hotKey?.description ?? "none", "none")
+        desk.clear(.en); await desk.type("שלום מה קורה", every: 0.005...0.01, &r); await desk.settle(); await desk.chord(h, both)
+        check("own keys", "\(inStep()) \(desk.layout)", "שלום מה קורה he"); check("own keys: nobody else gets them", "\(desk.reached)", "0")
+        await desk.chord(h, both); check("own keys again, reverted", inStep(), "akuo nv eurv")
+        await desk.doubleTap(); check("own keys: then Shift is free", inStep(), "akuo nv eurv")
+        await desk.chord(h, .maskControl); await desk.chord(h, [.maskControl, .maskAlternate, .maskShift]); check("own keys: others with the same letter still work", "\(desk.reached) \(box.string)", "2 akuo nv eurv")
+
+        desk.clear(.en); await desk.type("שלום", every: 0.005...0.01, &r); await desk.settle(); await desk.chord(h, both, repeats: 20); check("own keys: held down they count once", inStep(), "שלום")
+        desk.clear(.en); await desk.type("שלום", every: 0.005...0.01, &r); await desk.settle(); await desk.chord(h, both, repeats: 20, letGo: true); check("own keys: also when the letter is let go last", inStep(), "שלום")
+        await desk.type("ה", every: 0.005...0.01, &r); await desk.settle(); check("own keys: and then it is a letter again", inStep(), "שלוםה")
+
+        settings.trigger = .own(Combination("F8")!); Outside.world.stickyKeys = { true }
+        desk.clear(.en); await desk.type("שלום", every: 0.005...0.01, &r); await desk.settle(); await desk.chord(f8, .maskSecondaryFn); check("own keys: one on its own, with Sticky Keys too", inStep(), "שלום")
+        settings.trigger = .doubleShift; await desk.doubleTap(); check("with Sticky Keys, Shift is left alone", inStep(), "שלום"); Outside.world.stickyKeys = { false }
+
+        // It comes by a quicker way than the letters, and may overtake them.
+        settings.trigger = .own(Combination("F8")!); var ends: Set<String> = []
+        for lag in [0, 0.01, 0.03] {
+            desk.lag = lag; desk.hearsLate = 0.003; desk.clear(.en); for k in app.layouts.strokes(from: "שלום מה") { desk.press(k.code) }; await desk.chord(f8, .maskSecondaryFn); await desk.settle(0.1); ends.insert(inStep())
+        }
+        check("own keys: pressed right after the last letter", ends.sorted().joined(separator: " / "), "שלום מה"); desk.lag = 0; desk.hearsLate = 0
+
+        // Picking them. These go through the real event queue, but only that of this program.
+        func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            .keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
+        }
+        let click = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        func post(_ event: NSEvent) async { NSApp.postEvent(event, atStart: false); try? await Task.sleep(for: .milliseconds(30)); settings.allowed = true }
+        func press(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) async { await post(key(code, flags)) }
+        func pick() { settings.allowed = true; settings.picking = true }
+        desk.clear(.en); pick(); check("picking: the present shortcut is off", desk.hotKey?.description ?? "none", "none")
+        await press(h); await press(h, .shift); await press(h, .option); await press(8, .command); await press(79); check("picking: keys that will not do", "\(settings.picking) \(settings.trigger.title)", "true F8")
+        await press(h, [.control, .option]); check("picking: keys that will", "\(settings.picking) \(settings.trigger.title) \(desk.hotKey?.description ?? "none")", "false ⌃⌥H ⌃⌥H")
+        check("picking: kept", Settings().trigger.title, "⌃⌥H")
+        pick(); check("picking: nobody else gets the keys, but a click goes on", [key(h), key(12, .command), key(53), key(h, [.control, .option]), click].map { String(app.pick($0)) }.joined(separator: " "), "false false false false true")
+        pick(); await press(h, [.control, .option]); check("picking: the present shortcut can be picked again", "\(settings.picking) \(settings.trigger.title)", "false ⌃⌥H")
+        pick(); await press(53); check("picking: Esc keeps the old one", "\(settings.picking) \(settings.trigger.title)", "false ⌃⌥H")
+        pick(); await post(click); check("picking: so does a click", "\(settings.picking) \(settings.trigger.title)", "false ⌃⌥H")
+        pick(); app.windowDidResignKey(Notification(name: .init("test"))); check("picking: and leaving the window", "\(settings.picking) \(settings.trigger.title)", "false ⌃⌥H")
+        await press(f8); check("picking: after that, keys are keys", settings.trigger.title, "⌃⌥H")
+        settings.trigger = .doubleShift; desk.clear(.en); await desk.type("שלום", every: 0.005...0.01, &r); await desk.settle(); pick(); desk.press(h); await desk.settle(); await desk.doubleTap()
+        check("picking: meanwhile Shift does nothing, and letters are not for the text", app.session.strokes.map(\.shown).joined(), "akuo")
     }
 
     // MARK: Fixing as the user types
@@ -167,6 +227,8 @@ import WebKit
         var onDelivery: ((String) -> Void)?
         /// How far behind the app is when asked what it shows, as browsers are.
         var tellsLate = 0.0
+        /// How long a key takes to get to the app under test.
+        var hearsLate = 0.0
         /// Keys reach the app under test with the letters of the layout before, as macOS sometimes sends them after a change.
         var oldLetters = false
         private var shown: [(at: Date, text: String)] = []
@@ -187,6 +249,7 @@ import WebKit
             Outside.world.field = { [self] _ in MainActor.assumeIsolated { readable ? Field(beforeCaret: told) : nil } }
             Outside.world.language = { [self] in MainActor.assumeIsolated { layout } }
             Outside.world.destination = { [self] in MainActor.assumeIsolated { place } }
+            Outside.world.hotKey = { [self] in hotKey = $0 }
             Task { while true { await deliver(); try? await Task.sleep(for: .milliseconds(1)) } }
         }
         private func deliver() async {
@@ -210,7 +273,23 @@ import WebKit
             // In line behind the keys before it, like the real listener.
             let heard = e.copy()!, old = Array(L.typed(code, shift: shift, caps: false, on: layout.other).utf16)
             if oldLetters, !old.isEmpty, code != 51, code != 36 { heard.keyboardSetUnicodeString(stringLength: old.count, unicodeString: old) }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.app.handle(.keyDown, heard) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + hearsLate) { MainActor.assumeIsolated { self.app.handle(.keyDown, heard) } }
+        }
+        private(set) var hotKey: Combination?, reached = 0
+        /// Keys pressed together. Like macOS, gives a hot key to the app at once, and to no one else until it comes up, though the listener hears it all.
+        func chord(_ code: UInt16, _ flags: CGEventFlags, repeats: Int = 0, letGo: Bool = false) async {
+            app.settings.allowed = true  // Nobody allowed the tests anything, and the app keeps checking.
+            let isHot = hotKey == Combination(code: code, flags: flags); reached = isHot ? 0 : reached + 1
+            for i in 0...repeats {
+                let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)!, text = Array(L.typed(code, shift: false, caps: false, on: layout).utf16)
+                e.flags = letGo && i > 0 ? [] : flags; e.setIntegerValueField(.keyboardEventAutorepeat, value: i > 0 ? 1 : 0)
+                e.keyboardSetUnicodeString(stringLength: text.count, unicodeString: text)
+                if isHot, i == 0 { app.shortcutPressed() }
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.app.handle(.keyDown, e) } }
+                if repeats > 0 { try? await Task.sleep(for: .milliseconds(10)) }
+            }
+            repeat { try? await Task.sleep(for: .milliseconds(20)) } while app.busy
+            await settle()
         }
         private var clock: UInt64 = 1 << 40
         func doubleTap() async {
