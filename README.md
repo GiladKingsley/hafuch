@@ -12,7 +12,7 @@
 
 <div dir="rtl">
 
-כתבתם `tnt tbh csrl` במקום "אמא אני בדרך"? לוחצים פעמיים על Shift, הטקסט מתהפך לשפה הנכונה, והמקלדת עוברת אליה כדי שתמשיכו לכתוב.
+כתבתם `tnt tbh cvrhui` במקום "אמא אני בהריון"? לוחצים פעמיים על Shift, הטקסט מתהפך לשפה הנכונה, והמקלדת עוברת אליה כדי שתמשיכו לכתוב.
 
 - **רק מה שהפוך מתהפך.** ב־"עשיתי deploy ועכשיו קהקרטאיןמע ןד גם׳מ" רק הסוף ישתנה.
 - **לא יצא מה שרציתם?** עוד פעמיים Shift מציע תיקון אחר, ובסוף חוזר למקור.
@@ -69,7 +69,7 @@ git clone https://github.com/GiladKingsley/hafuch.git && cd hafuch && ./build.sh
 
 | המצב | מה קרה | מה הקלדתם | מה התכוונתם |
 |---|---|---|---|
-| **הכול הפוך** | לא שמתם לב לשפה בכלל | <code><b>tnt tbh csrl</b></code> | אמא אני בדרך |
+| **הכול הפוך** | לא שמתם לב לשפה בכלל | <code><b>tnt tbh cvrhui</b></code> | אמא אני בהריון |
 | **שכחתם להחליף** | התחלתם נכון, עברתם לשפה אחרת ולא החלפתם מקלדת | <code dir="ltr">see you at 8, <b>,chtu hhi</b></code> | <span dir="ltr">see you at 8, תביאו יין</span> |
 | **שמתם לב באמצע** | התחלתם הפוך, החלפתם מקלדת והמשכתם | <code><b>akuo nv</b> קורה אחי</code> | שלום מה קורה אחי |
 | **פספסתם החלפה אחת** | החלפתם נכון הלוך ושוב, ושכחתם בפעם האחרונה | <code>עשיתי deploy ועכשיו <b>קהקרטאיןמע ןד גם׳מ</b></code> | עשיתי deploy ועכשיו everything is down |
@@ -146,7 +146,7 @@ These are the four situations we measured. The part that came out wrong is in bo
 
 | Situation | What happened | What you typed | What you meant |
 |---|---|---|---|
-| **All of it is wrong** | You never noticed the layout | <code><b>tnt tbh csrl</b></code> | <span dir="rtl">אמא אני בדרך</span> |
+| **All of it is wrong** | You never noticed the layout | <code><b>tnt tbh cvrhui</b></code> | <span dir="rtl">אמא אני בהריון</span> |
 | **Forgot to switch** | You started right, moved to the other language, and did not change the keyboard | <code>see you at 8, <b>,chtu hhi</b></code> | see you at 8, תביאו יין |
 | **Noticed midway** | You started wrong, changed the keyboard and carried on | <code dir="rtl"><b>akuo nv</b> קורה אחי</code> | <span dir="rtl">שלום מה קורה אחי</span> |
 | **Missed one switch** | You switched back and forth correctly, then forgot the last time | <code dir="rtl">עשיתי deploy ועכשיו <b>קהקרטאיןמע ןד גם׳מ</b></code> | <span dir="rtl">עשיתי deploy ועכשיו everything is down</span> |

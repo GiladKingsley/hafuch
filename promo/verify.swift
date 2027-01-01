@@ -14,10 +14,10 @@ import Foundation
       let ok = typed == before && screen == after && e.lang == then; if !ok { bad += 1 }
       print(ok ? "ok  " : "FAIL", name, "|", typed, "->", screen, "| keyboard now", e.lang.rawValue)
     }
-    check("mom", [("אמא אני בדרך", .en)], before: "tnt tbh csrl", after: "אמא אני בדרך", then: .he)
+    check("mom", [("אמא אני בהריון", .en)], before: "tnt tbh cvrhui", after: "אמא אני בהריון", then: .he)
     check("dev", [("עשיתי ", .he), ("deploy", .en), (" ועכשיו ", .he), ("everything is down", .he)],
           before: "עשיתי deploy ועכשיו קהקרטאיןמע ןד גם׳מ", after: "עשיתי deploy ועכשיו everything is down", then: .en)
-    check("mom's reply", [("יאללה", .en)], before: "htkkv", after: "יאללה", then: .he)
+    check("mom's reply", [("מזל טוב!!!", .en)], before: "nzk yuc!!!", after: "מזל טוב!!!", then: .he)
     exit(bad == 0 ? 0 : 1)
   }
 }

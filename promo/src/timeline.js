@@ -6,21 +6,21 @@ const roll = (keys, start, step) => keys.map((k, i) => ({ key: k, t: +(start + i
 
 // Every before/after pair below is real output of Hafuch's engine (see verify.swift).
 export const LINES = {
-  mom:  { typed: 'tnt tbh csrl', fixed: 'אמא אני בדרך', more: ', 5 דקות' },
+  mom:  { typed: 'tnt tbh cvrhui', fixed: 'אמא אני בהריון', more: ', תאומים' },
   dev:  { keep: ['עשיתי', 'deploy', 'ועכשיו'], typed: 'קהקרטאיןמע ןד גם׳מ', fixed: 'everything is down' },
-  reply: 'htkkv',
+  reply: 'nzk yuc!!!',
 };
 
 export const T = {
   ding1: 0.6,
-  type1: roll(['t','n','t',' ','t','b','h',' ','c','s','r','l'], 2.4, .15),
+  type1: roll(['t','n','t',' ','t','b','h',' ','c','v','r','h','u','i'], 2.4, .13),
   reveal: 4.8,
   cap1: [5.6, 6.5], cap2: [6.58, 7.65],
   tapCap: [7.7, 9.3],
   tap1: [8.4, 8.7], wave1: 8.79,
   flip1: [9.5, 11.0],
   cap3: [11.45, 13.85],
-  type2: roll(["'",' ','5',' ','s','e','u',','], 12.0, .135),
+  type2: roll(["'",' ',',','t','u','n','h','o'], 12.0, .135),
   send: 13.2,
   swipe1: [14.05, 14.65],
   type3: roll(['e','v','e','r','y','t','h','i','n','g',' ','i','s',' ','d','o','w','n'], 14.7, .078),

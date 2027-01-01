@@ -108,7 +108,7 @@ for t0,g in((T['cap1'][0]+.12,.6),(T['cap2'][0]+.12,.75),(T['tapCap'][0]+.1,.35)
 sc=[62,65,67,69,72,74,77,79,81,84,86,89,91,93,96,98,101,103]
 def run(f,xs,g):
     for j,(x) in enumerate(sorted(xs)): fr=min(1,max(0,(x+7)/14)); put(kalimba(sc[min(j,17)]+0,1),f[0]+(f[1]-f[0])*(fr*.42+.29),g,-.5+x/12,.4)
-run(T['flip1'],np.linspace(-6.3,-.7,12),.42); run(T['flip2'],np.linspace(-4,5,18),.3)
+run(T['flip1'],np.linspace(-6.3,.7,14),.42); run(T['flip2'],np.linspace(-4,5,18),.3)
 # the cup lands, steam, then a pen of milk
 t=tt(1.2); put(sum(np.sin(2*np.pi*f*t)*np.exp(-t/d)*a for f,d,a in((2150,.22,.5),(3480,.14,.35),(5230,.08,.25),(1240,.1,.2)))*np.minimum(1,t/.001),T['cup'][1]-.12,.16,.2,.4)
 f0,f1=T['foam']; put(filt(whoosh(f1-f0,2600,5200,.35),1200,'high'),f0,.16,.1,.3)
