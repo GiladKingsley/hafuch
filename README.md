@@ -54,6 +54,34 @@ git clone https://github.com/GiladKingsley/hafuch.git && cd hafuch && ./build.sh
 
 כל הקוד שרץ באפליקציה נמצא בתיקיות [App](App) ו־[Core](Core), פחות מ־900 שורות.
 
+### למה צריך מודל?
+
+כדי להפוך אותיות לא צריך מודל: לכל מקש יש אות אחת בכל שפה. הקושי הוא לדעת **אילו מילים** להפוך.
+
+- **להפוך הכול** עובד רק כשהכול שגוי. אם התחלתם נכון ושכחתם להחליף שפה, זה הורס את החצי התקין.
+- **רשימת מילים** לא מכירה שמות, סלנג ושגיאות הקלדה. ויש מקשים שיוצרים מילה אמיתית בשתי השפות: `do` הוא "גם", `to` הוא "אם", ו־`go` הוא "עם".
+- **המודל** בודק כמה סביר כל צירוף אותיות בכל שפה, ואילו מילים באות יחד. "do you" נפוץ, "גם you" לא. כך הוא בוחר את הקריאה הסבירה ביותר של כל השורה.
+
+אלה ארבעת המצבים שבדקנו. החלק שיצא הפוך מודגש:
+
+| המצב | מה קרה | מה הקלדתם | מה התכוונתם |
+|---|---|---|---|
+| **הכול הפוך** | לא שמתם לב לשפה בכלל | <code><b>tnt tbh csrl</b></code> | אמא אני בדרך |
+| **שכחתם להחליף** | התחלתם נכון, עברתם לשפה אחרת ולא החלפתם מקלדת | <code dir="ltr">see you at 8, <b>,chtu hhi</b></code> | <span dir="ltr">see you at 8, תביאו יין</span> |
+| **שמתם לב באמצע** | התחלתם הפוך, החלפתם מקלדת והמשכתם | <code><b>akuo nv</b> קורה אחי</code> | שלום מה קורה אחי |
+| **פספסתם החלפה אחת** | החלפתם נכון הלוך ושוב, ושכחתם בפעם האחרונה | <code>עשיתי deploy ועכשיו <b>קהקרטאיןמע ןד גם׳מ</b></code> | עשיתי deploy ועכשיו everything is down |
+
+וזה אחוז השורות שיצאו נכונות לגמרי בלחיצה אחת:
+
+| המצב | להפוך הכול | רשימת מילים | הפוך |
+|---|---|---|---|
+| הכול הפוך | 100 | 61 | **99.9** |
+| שכחתם להחליף | 0 | 55 | **98.3** |
+| שמתם לב באמצע | 0 | 56 | **99.1** |
+| פספסתם החלפה אחת | 0 | 46 | **95.7** |
+
+זה לא צ'אטבוט. זו טבלה של חצי מגה־בייט שסופרת אותיות ומילים, רצה על המחשב שלכם ועונה בפחות מאלפית שנייה.
+
 </div>
 
 ---
@@ -98,13 +126,47 @@ An app that sees your typing owes you an explanation:
 
 All the code that runs in the app is in [App](App) and [Core](Core), under 900 lines.
 
-### How it works
+### Why does this need a model?
 
-Hafuch remembers which physical keys you pressed, so a flip loses nothing. A half-megabyte model scores each word as typed and as flipped, then picks the most likely reading of the whole line. It knows letter patterns, common words, and which words go together: `do` and `גם` are the same keys, but only one of them comes before "you".
+Flipping letters does not: every key has one letter in each language, and Hafuch remembers which keys you pressed, so nothing gets lost. The hard part is knowing **which words** to flip.
 
-On everyday sentences it was not trained on, the first press gets the whole line right 99.9% of the time when all of it was typed on the wrong layout, and 98.2% when you started right and forgot to switch.
+- **Flipping everything** only works when everything is wrong. If you started right and forgot to switch, it ruins the good half.
+- **A word list** does not know names, slang or typos. And some keys spell a real word in both languages: `do` is גם, `to` is אם, `go` is עם.
+- **The model** scores how likely each run of letters is in each language, and which words go together: "do you" is common, "גם you" is not. Then it picks the most likely reading of the whole line.
 
-The model was counted from about 570 million words of open web text: [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) and [FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) by Hugging Face, under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/). `Tools/collect_corpus.py` and `Tools/train.py` rebuild it. The sentences used for testing come from [Tatoeba](https://tatoeba.org) (CC BY 2.0).
+These are the four situations we measured. The part that came out wrong is in bold:
+
+| Situation | What happened | What you typed | What you meant |
+|---|---|---|---|
+| **All of it is wrong** | You never noticed the layout | <code><b>tnt tbh csrl</b></code> | <span dir="rtl">אמא אני בדרך</span> |
+| **Forgot to switch** | You started right, moved to the other language, and did not change the keyboard | <code>see you at 8, <b>,chtu hhi</b></code> | see you at 8, תביאו יין |
+| **Noticed midway** | You started wrong, changed the keyboard and carried on | <code dir="rtl"><b>akuo nv</b> קורה אחי</code> | <span dir="rtl">שלום מה קורה אחי</span> |
+| **Missed one switch** | You switched back and forth correctly, then forgot the last time | <code dir="rtl">עשיתי deploy ועכשיו <b>קהקרטאיןמע ןד גם׳מ</b></code> | <span dir="rtl">עשיתי deploy ועכשיו everything is down</span> |
+
+And this is how many lines come out exactly right on the first press, in percent:
+
+| Situation | Flip everything | Word list | Each word alone | Hafuch |
+|---|---|---|---|---|
+| All of it is wrong | 100 | 60.9 | 96.2 | **99.9** |
+| Forgot to switch | 0 | 55.4 | 93.8 | **98.3** |
+| Noticed midway | 0 | 55.8 | 94.0 | **99.1** |
+| Missed one switch | 0 | 45.6 | 90.5 | **95.7** |
+
+"Word list" flips whatever is not among the 30,000 commonest words of its language. "Each word alone" is the same model without looking at the rest of the line.
+
+These are 40,000 simulated accidents for each situation, made from everyday [Tatoeba](https://tatoeba.org) sentences (CC BY 2.0) the model was not trained on. Run it yourself with `python3 Tools/benchmark.py`.
+
+It is not a chatbot or a large language model. It is half a megabyte of letter and word counts that runs on your Mac and answers in under a millisecond.
+
+### Rebuilding the model
+
+It was counted from about 570 million words of open web text: [FineWeb](https://huggingface.co/datasets/HuggingFaceFW/fineweb) for English and [FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) for Hebrew, by Hugging Face, under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/). The text is not in this repo; the first command downloads it.
+
+```bash
+pip install numpy pyarrow huggingface_hub
+python3 Tools/collect_corpus.py corpus 600
+python3 Tools/train.py corpus Resources/model.bin
+```
 
 `./test.sh` runs the checks. `./release.sh` tests, builds and packs a release.
 
