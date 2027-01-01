@@ -156,7 +156,10 @@ import SwiftUI
             shown = layouts.typed(code, shift: shift, caps: caps, on: current)
         }
         if let first = shown.unicodeScalars.first, (0xF700...0xF8FF).contains(first.value) || first.value < 32 { return }
-        session.type(code: code, shift: shift, caps: caps, shown: shown, current: current)
+        // Holding a letter or a digit types it once, as macOS would rather offer its accents. Everything else repeats.
+        let isKept = event.getIntegerValueField(.keyboardEventAutorepeat) != 0 && shown.allSatisfy { $0.isLetter || $0.isNumber }
+            && Outside.world.typesHeldOnce(Outside.world.frontApp()?.bundleIdentifier)
+        if !isKept { session.type(code: code, shift: shift, caps: caps, shown: shown, current: current) }
         watch(afterSpace: code == UInt16(kVK_Space))
     }
 
