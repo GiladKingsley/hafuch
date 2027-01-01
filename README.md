@@ -45,7 +45,17 @@ git clone https://github.com/GiladKingsley/hafuch.git && cd hafuch && ./build.sh
 
 ### התקנה ב־Windows
 
-דרוש Windows 10 או 11, עם מקלדות אנגלית ועברית. עדיין אין קובץ להורדה, אז בונים מהקוד. צריך את [‎.NET SDK](https://dotnet.microsoft.com/download) 8 ומעלה:
+דרוש Windows 10 או 11, עם מקלדות אנגלית ועברית.
+
+**הורדה**
+
+1. מורידים את `Hafuch-Setup.exe` מעמוד [Releases](../../releases/latest) ופותחים.
+2. ייתכן ש־Windows יציג אזהרה, כי הקובץ לא חתום. לוחצים על **More info** ואז על **Run anyway**.
+3. ממשיכים בהתקנה. היא לא דורשת הרשאות מנהל, וגם מעדכנת גרסה קודמת.
+
+כדי שהפוך ייפתח עם המחשב, מדליקים את **Start with Windows** ב־**Settings**.
+
+**או בנייה מהקוד.** צריך את [‎.NET SDK](https://dotnet.microsoft.com/download) 8 ומעלה:
 
 </div>
 
@@ -57,7 +67,7 @@ dotnet build Windows/App -c Release
 
 <div dir="rtl">
 
-מתקבל קובץ אחד, `build\windows\Hafuch\bin\Release\net48\Hafuch.exe`. אפשר פשוט לפתוח אותו. כדי להתקין אותו כמו כל תוכנה, עם תפריט התחל והסרה רגילה, בונים ממנו קובץ התקנה: פותחים את `Windows\Setup\Hafuch.iss` ב־[Inno Setup](https://jrsoftware.org/isinfo.php) 6, בוחרים **Build › Compile** ופותחים את `build\windows\Hafuch-Setup.exe` שנוצר. ההתקנה לא דורשת הרשאות מנהל, וגם מעדכנת גרסה קודמת. כדי שהפוך ייפתח עם המחשב, מדליקים את **Start with Windows** ב־**Settings**.
+מתקבל קובץ אחד, `build\windows\Hafuch\bin\Release\net48\Hafuch.exe`. אפשר פשוט לפתוח אותו. כדי להכין ממנו קובץ התקנה, עם תפריט התחל והסרה רגילה, פותחים את `Windows\Setup\Hafuch.iss` ב־[Inno Setup](https://jrsoftware.org/isinfo.php) 6, בוחרים **Build › Compile** ופותחים את `build\windows\Hafuch-Setup.exe` שנוצר.
 
 - **מקשים דביקים (Sticky Keys).** Windows מציע להפעיל אותם אחרי חמש לחיצות רצופות על Shift, וזה קורה בקלות עם הקיצור של הפוך. לכן כל עוד הפוך פועל עם הקיצור הזה, הוא מכבה את ההצעה, ומחזיר אותה כשסוגרים אותו. מי שמשתמש במקשים דביקים יכול להמשיך כרגיל: אם הם דלוקים כשפותחים את הפוך בפעם הראשונה, הקיצור שלו יהיה F8, ואפשר לבחור אחר ב־**Settings**.
 - **בתוכנות שפועלות כמנהל** הוא לא עובד, כי Windows לא מרשה לתוכנה רגילה להקליד בהן.
@@ -141,7 +151,17 @@ git clone https://github.com/GiladKingsley/hafuch.git && cd hafuch && ./build.sh
 
 ### Install on Windows
 
-Needs Windows 10 or 11, with an English and a Hebrew keyboard. There is no download yet, so build it yourself. This needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later:
+Needs Windows 10 or 11, with an English and a Hebrew keyboard.
+
+**Download**
+
+1. Get `Hafuch-Setup.exe` from [Releases](../../releases/latest) and open it.
+2. Windows may warn you about it, because it is not signed. Click **More info**, then **Run anyway**.
+3. Go on with the installation. It needs no administrator rights, and it also updates an earlier version.
+
+To have Hafuch open with your PC, turn on **Start with Windows** in **Settings**.
+
+**Or build it yourself.** This needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later:
 
 ```powershell
 git clone https://github.com/GiladKingsley/hafuch.git
@@ -149,7 +169,7 @@ cd hafuch
 dotnet build Windows/App -c Release
 ```
 
-You get a single file, `build\windows\Hafuch\bin\Release\net48\Hafuch.exe`. You can simply open it. To install it like any other program, with a Start menu entry and an uninstaller, make an installer from it: open `Windows\Setup\Hafuch.iss` in [Inno Setup](https://jrsoftware.org/isinfo.php) 6, choose **Build › Compile**, and open the `build\windows\Hafuch-Setup.exe` you get. It needs no administrator rights, and it also updates an earlier version. To have Hafuch open with your PC, turn on **Start with Windows** in **Settings**.
+You get a single file, `build\windows\Hafuch\bin\Release\net48\Hafuch.exe`. You can simply open it. To make an installer from it, with a Start menu entry and an uninstaller, open `Windows\Setup\Hafuch.iss` in [Inno Setup](https://jrsoftware.org/isinfo.php) 6, choose **Build › Compile**, and open the `build\windows\Hafuch-Setup.exe` you get.
 
 - **Sticky Keys.** Windows offers to turn it on when you press Shift five times in a row, which is easily done with Hafuch's shortcut. So while Hafuch runs with that shortcut it switches the offer off, and brings it back when it quits. If you use Sticky Keys, nothing changes for you: when it is on the first time you open Hafuch, the shortcut is F8 instead, and you can pick another in **Settings**.
 - **In programs run as administrator** it does not work, because Windows does not let an ordinary program type into them.
