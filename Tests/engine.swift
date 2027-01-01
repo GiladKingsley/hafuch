@@ -116,6 +116,22 @@ import Foundation
         check("two languages without switching", s.strokes.map(\.shown).joined(), bothWays)
         check("and only \(late) of \(bothWays.count { $0 == " " }) words were ever wrong", String(late <= 4), "true")
 
+        // A fix taken back is remembered, until the same word is flipped by hand.
+        func auto(_ meant: String) -> String {
+            fresh(); type(meant, layout: .en)
+            if let fix = s.automaticFix(paused: false) { s.accept(fix) }
+            return s.strokes.map(\.shown).joined()
+        }
+        check("fixed without asking", auto("שלום "), "שלום "); s.declineFix()
+        check("taken back, so left alone", auto("שלום "), "akuo ")
+        _ = s.press(); check("flipped by hand, so fixed again", auto("שלום "), "שלום ")
+        _ = s.press(); check("taken back with a press", auto("שלום "), "akuo ")
+        while s.press()?.lang != .en {}; check("flipped by hand and back changes nothing", auto("שלום "), "akuo ")
+        _ = s.press(); s.declineFix(); check("nor does flipping by hand and undoing it", auto("שלום "), "akuo ")
+        fresh(); type("תודה ", layout: .en); _ = s.press(); check("nor does flipping another word", auto("שלום "), "akuo ")
+        _ = s.press(selection: "akuo"); check("flipped in a selection, so fixed again", auto("שלום "), "שלום ")
+        _ = s.press(); _ = s.press(); check("taken back, then wanted after all", auto("שלום "), "שלום ")
+
         fresh(); s.load(textBeforeCaret: "I told him akuo nv eurv"); check("text we never saw typed", s.press()?.insert ?? "nil", "שלום מה קורה")
         fresh(); check("nothing typed", s.press()?.insert ?? "nil", "nil")
 

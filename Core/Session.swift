@@ -11,7 +11,8 @@ public struct Edit: Equatable {
 public final class Session {
     public private(set) var strokes: [Stroke] = []
     /// What repeated presses go through. The last option is always the text as it was.
-    private var cycle: (options: [[Stroke]], index: Int)?
+    /// `forgiven` are the declined words that the option now showing flips.
+    private var cycle: (options: [[Stroke]], index: Int, forgiven: Set<String>)?
     /// An automatic fix that is still the last thing that happened.
     private var justFixed: (word: String, at: Int, lang: Lang)?
     private var leaveAlone = false, declined: Set<String> = []
@@ -69,7 +70,7 @@ public final class Session {
                 if text(option) != text(strokes), !options.contains(option) { options.append(option) }
             }
             guard !options.isEmpty else { return nil }
-            cycle = (options + [strokes], -1)
+            cycle = (options + [strokes], -1, [])
         }
         return advance()
     }
@@ -85,7 +86,8 @@ public final class Session {
         }
         guard let first = options.first else { return nil }
         strokes = first
-        cycle = (options + [original], 0)
+        cycle = (options + [original], 0, [])
+        forgive()
         return Edit(delete: "", insert: self.text(first), lang: first.last!.lang)
     }
 
@@ -124,16 +126,17 @@ public final class Session {
 
     /// Takes a proposal made since the last key. The next press goes back to the original.
     public func accept(_ fix: Proposal) {
-        cycle = ([fix.text, strokes], 0)
+        cycle = ([fix.text, strokes], 0, [])
         replaced = text(strokes)
         strokes = fix.text
         justFixed = (fix.word, fix.at, fix.lang)
         fixedBefore = true
     }
 
-    /// The user took an automatic fix back: leave this text alone, and that word for as long as we run.
-    /// Returns the layout they were on.
+    /// The user took an automatic fix back: leave this text alone, and that word until they flip it themselves or we quit.
+    /// Returns the layout they were on. Undoing their own flip only brings back what it made us forget.
     @discardableResult public func declineFix() -> Lang? {
+        declined.formUnion(cycle?.forgiven ?? [])
         guard let fix = justFixed else { return nil }
         declined.insert(fix.word)
         justFixed = nil
@@ -150,7 +153,17 @@ public final class Session {
         if leaveAlone { declineFix() }
         let edit = change(to: next)
         strokes = next
+        forgive()
         return edit
+    }
+
+    /// Flipping a word by hand says that fixing it is right after all, unless the next press turns it back.
+    private func forgive() {
+        let original = cycle!.options.last!
+        let flipped = words(in: original, original.indices).filter { text(Array(original[$0])) != text(Array(strokes[$0])) }
+        declined.formUnion(cycle!.forgiven)
+        cycle!.forgiven = declined.intersection(flipped.map { text(Array(original[$0])) })
+        declined.subtract(cycle!.forgiven)
     }
 
     private func change(to next: [Stroke]) -> Edit {

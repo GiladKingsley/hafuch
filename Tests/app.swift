@@ -261,6 +261,8 @@ import WebKit
         await desk.doubleTap(); check("automatic: double-tap takes it back", box.string, "akuo "); check("automatic: and the layout", desk.layout.rawValue, "en")
         await desk.type("מה קורה ", every: 0.02...0.03, &r); await desk.settle(pause); check("automatic: then it keeps out of that text", box.string, "akuo nv eurv ")
         desk.clear(.en); await desk.type("שלום ", every: 0.02...0.03, &r); await desk.settle(pause); check("automatic: and remembers that word", box.string, "akuo ")
+        await desk.doubleTap(); check("automatic: which can still be flipped by hand", box.string, "שלום ")
+        desk.clear(.en); await desk.type("שלום ", every: 0.02...0.03, &r); await desk.settle(pause); check("automatic: and is then fixed again", box.string, "שלום ")
 
         desk.clear(.en); await desk.type("תודה ", every: 0.02...0.03, &r); await desk.settle(); let z = CGEvent(keyboardEventSource: nil, virtualKey: 6, keyDown: true)!
         z.flags = .maskCommand; app.handle(.keyDown, z); check("automatic: Command-Z brings the layout back", desk.layout.rawValue, "en")

@@ -50,7 +50,7 @@ git clone https://github.com/GiladKingsley/hafuch.git && cd hafuch && ./build.sh
 - אין בה שום קוד שמתחבר לרשת.
 - ההקלדה האחרונה (עד 600 תווים) נשמרת בזיכרון בלבד, ונמחקת בלחיצת עכבר, ב־Return או במעבר לאפליקציה אחרת.
 - לדיסק נשמרות רק ההגדרות שלכם: הקיצור, אם לתקן תוך כדי הקלדה, ובאילו אפליקציות לא.
-- מילה שביטלתם את התיקון שלה נשמרת בזיכרון עד שסוגרים את האפליקציה, כדי שלא תתוקן שוב.
+- מילה שביטלתם את התיקון שלה נשמרת בזיכרון כדי שלא תתוקן שוב, עד שהופכים אותה ידנית או סוגרים את האפליקציה.
 - בזמן שהטקסט מתהפך היא מעכבת לרגע את המקשים שלכם, כדי שלא ייכנסו באמצע, ואז מעבירה אותם הלאה.
 - היא מתעלמת משדות סיסמה שמוגנים על ידי macOS.
 - באפליקציות שלא חושפות את הטקסט המסומן, ובטקסטים ארוכים, היא משתמשת לרגע בלוח ההעתקה ומחזירה אותו לקדמותו.
@@ -127,7 +127,7 @@ An app that sees your typing owes you an explanation:
 - It contains no networking code.
 - Your recent typing (up to 600 characters) is kept in memory only, and forgotten when you click, press Return or switch apps.
 - The only thing saved to disk is your settings: the shortcut, whether to fix as you type, and the apps where not to.
-- A word whose fix you took back is kept in memory until you quit, so it is not fixed again.
+- A word whose fix you took back is kept in memory so it is not fixed again, until you flip it yourself or quit.
 - While text is being flipped it holds your keys back for a moment, so they do not land in the middle, and then passes them on.
 - It ignores password fields protected by macOS.
 - In apps that do not expose the selected text, and for long texts, it borrows the clipboard for a moment and puts it back.
