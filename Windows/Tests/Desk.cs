@@ -101,6 +101,7 @@ sealed class Desk : Outside
     }
 
     public override IntPtr Layout => LayoutOf(On);
+    public override bool PicksKeyboard => MatchesKeyboard;
     public override bool CapsLock => Caps;
     public override bool StickyKeys => Sticky;
     public override Target? Front => new(Program, null);

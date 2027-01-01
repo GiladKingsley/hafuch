@@ -350,8 +350,19 @@ public sealed class App : IDisposable
     async Task LetGo(Lang? lang)
     {
         var typed = new HashSet<int>();
-        while (hold.Take() is { Count: > 0 } kept)
+        int place = places;
+        // The box may yet go back to the old layout for a moment, and a key that came just then would be in the wrong language.
+        var clock = lang != null && world.PicksKeyboard ? Stopwatch.StartNew() : null;
+        while (true)
         {
+            bool settling = clock?.Elapsed.TotalSeconds < Settling && place == places;
+            var kept = hold.Take(stay: settling);
+            if (kept.Count == 0)
+            {
+                if (!settling) return;
+                await Task.Delay(5);
+                continue;
+            }
             bool caps = world.CapsLock;
             var keys = new List<Input>();
             var heard = new List<(KeyEvent, string?)>();

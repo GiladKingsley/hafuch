@@ -252,6 +252,14 @@ static partial class Tests
         d.Clear(Lang.En); d.MatchesKeyboard = true; d.Lag = 0.03; d.Box = "ok "; await d.Type("איפה אתם "); await d.Settle(0.2); Check("automatic: a box that picks the keyboard by itself", $"{d.Box}{d.On}", "ok איפה אתם He");
         d.On = Lang.En; await Task.Delay(100); Check("automatic: and that does not use up the help with a late language key", d.On.ToString(), "He");
 
+        // The box goes back to the old layout when it gets to our backspaces, and the next key may come before we have noticed.
+        var first = new HashSet<string>();
+        for (int i = 0; i < 20; i++)
+        {
+            d.Clear(Lang.He); d.MatchesKeyboard = true; d.Lag = 0.03; d.Box = "אוקיי "; await d.Type("Hi, ", 0.03, 0.03); await Task.Delay(i * 3); await d.Type("can we ", 0.03, 0.03); await d.Settle(0.1); first.Add(d.Box);
+        }
+        Check("automatic: the first letter after a fix, in a box that picks the keyboard by itself", string.Join(" / ", first), "אוקיי Hi, can we ");
+
         // Reaching for the language key just as the fix lands.
         d.Clear(Lang.En); await d.Type("איפה אתם "); await d.Settle(); d.On = Lang.En; await Task.Delay(100);
         Check("automatic: a late language key does not undo the switch", d.On.ToString(), "He");

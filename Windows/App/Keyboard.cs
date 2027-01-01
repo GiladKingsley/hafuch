@@ -216,14 +216,14 @@ public sealed class KeyHold
     /// The modifiers that programs see as down. During a hold that is not always what the user is holding.
     public Held Seen { get { lock (Gate) return seen; } }
 
-    /// What was held back since the last time. When there is nothing, the hold is over.
-    public List<KeyEvent> Take()
+    /// What was held back since the last time. When there is nothing, the hold is over, unless it is to `stay`.
+    public List<KeyEvent> Take(bool stay = false)
     {
         lock (Gate)
         {
             var all = kept;
             kept = [];
-            if (all.Count == 0) since = null; else since?.Restart();
+            if (all.Count == 0 && !stay) since = null; else since?.Restart();
             return all;
         }
     }

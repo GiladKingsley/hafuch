@@ -37,6 +37,8 @@ public abstract class Outside
     public abstract Task<bool> Select(IntPtr layout);
     /// The layout in use where the user is typing. Every window has its own.
     public abstract IntPtr Layout { get; }
+    /// Whether the box sets the keyboard to match the text around the caret. It does so when it gets to our backspaces, some time after we sent them.
+    public abstract bool PicksKeyboard { get; }
     public abstract bool CapsLock { get; }
     /// Tapping Shift or Ctrl is for Windows now, and not for us.
     public abstract bool StickyKeys { get; }
@@ -86,6 +88,9 @@ public sealed class Desktop : Outside
         }
         await Send(Keyboard.Replacement(delete, insert, held));
     }
+
+    /// Windows' rich text boxes, under any of their names.
+    public override bool PicksKeyboard => Focus is var box && !LosesKeys(box) && ClassOf(box).IndexOf("RichEdit", StringComparison.OrdinalIgnoreCase) >= 0;
 
     const int getSelection = 0xB0, setSelection = 0xB1, replaceSelection = 0xC2, giveUpIfStuck = 2, longest = 300;
     static bool Ask(IntPtr box, int message, out int a, out int b) => SendMessageTimeout(box, message, out a, out b, giveUpIfStuck, longest, out _) != IntPtr.Zero;
