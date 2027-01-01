@@ -25,6 +25,15 @@ public sealed record Combination
     /// Right Alt is AltGr, which types ₪ and the like, and to Windows that is the same as Ctrl+Alt.
     public bool Matches(KeyEvent e) => e.Key == key && !e.Has(Held.RightAlt) && new Combination(e.Key, e.Held) == this;
 
+    /// Where these keys are, given where the ones to hold are.
+    public IEnumerable<int> Codes(int ctrl, int alt, int shift, int win)
+    {
+        foreach (var (held, code) in new[] { (Held.Ctrl, ctrl), (Held.Alt, alt), (Held.Shift, shift), (Held.Win, win) }) if ((with & held) != 0) yield return code;
+        yield return (int)MapVirtualKey((uint)key, 0);
+    }
+
+    [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint kind);
+
     /// Not what types a letter, nor what we and everyone else need for something else.
     public bool IsUsable => Alone.ContainsKey(key) ? key != Keys.F4 || (with & Held.Alt) == 0
         : Typing.ContainsKey(key) && (with & ~Held.Shift) != 0 && !(with == Held.Ctrl && (key is Keys.A or Keys.C or Keys.V or Keys.X or Keys.Y or Keys.Z));

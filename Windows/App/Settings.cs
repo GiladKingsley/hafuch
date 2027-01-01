@@ -101,7 +101,9 @@ public sealed class Settings
 public static class Login
 {
     const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run", Approved = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", Name = "Hafuch";
-    static string Command => "\"" + System.Windows.Forms.Application.ExecutablePath + "\"";
+    /// Opening Hafuch shows its window, which nobody wants each time the PC starts.
+    public const string Quietly = "/quiet";
+    static string Command => "\"" + System.Windows.Forms.Application.ExecutablePath + "\" " + Quietly;
 
     public static bool Enabled
     {

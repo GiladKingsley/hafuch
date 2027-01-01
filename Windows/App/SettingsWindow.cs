@@ -6,18 +6,22 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace Hafuch;
 
-/// <summary>The settings window. Laid out in code, for the screen it is on, and again when it moves to one with another resolution.</summary>
+/// <summary>The settings window. Laid out in code, for the screen it is on, and again when that or anything in it changes.</summary>
 sealed class SettingsWindow : Form
 {
     readonly App app;
     readonly Settings settings;
-    readonly TextBox sample = new() { Multiline = true, AcceptsReturn = true };
+    readonly Board board = new();
+    Look look = new();
     float scale = 1;
     /// Waiting for the keys of a new shortcut.
     bool picking;
+    /// The user has seen it work here.
+    bool worked;
 
     public SettingsWindow(App app, Settings settings)
     {
@@ -28,8 +32,6 @@ sealed class SettingsWindow : Form
         MaximizeBox = false;
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.Manual;
-        BackColor = SystemColors.Window;
-        ForeColor = SystemColors.WindowText;
         DoubleBuffered = true;
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape || e.Control && e.KeyCode == Keys.W) Close(); };
@@ -43,18 +45,51 @@ sealed class SettingsWindow : Form
         scale = GetDpiForWindow(Handle) / 96f;
         Build();
         var area = System.Windows.Forms.Screen.FromHandle(Handle).WorkingArea;
-        Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 3);
+        Location = new Point(area.Left + (area.Width - Width) / 2, Math.Max(area.Top, area.Top + (area.Height - Height) / 3));
         settings.Changed += Rebuild;
+        app.Fixed += OnFixed;
+        SystemEvents.UserPreferenceChanged += OnPreferences;
     }
 
-    protected override void OnShown(EventArgs e) { base.OnShown(e); sample.Focus(); }
+    protected override void OnShown(EventArgs e) { base.OnShown(e); board.Sample.Focus(); board.Show(settings.Automatic); }
 
-    protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (picking) Picked(null); }
+    protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); board.LetGo(); if (picking) Picked(null); }
 
-    protected override void OnFormClosed(FormClosedEventArgs e) { app.Pick(null); settings.Changed -= Rebuild; base.OnFormClosed(e); }
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        app.Pick(null);
+        settings.Changed -= Rebuild;
+        app.Fixed -= OnFixed;
+        SystemEvents.UserPreferenceChanged -= OnPreferences;
+        base.OnFormClosed(e);
+    }
+
+    /// Light, dark and the user's own colors.
+    void OnPreferences(object sender, UserPreferenceChangedEventArgs e) { if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color) Rebuild(); }
 
     /// The choice that changed is still being dealt with by its own control, so not at once.
     void Rebuild() { if (IsHandleCreated) BeginInvoke(new Action(Build)); }
+
+    void OnFixed(bool asked)
+    {
+        if (ActiveForm != this || !board.Sample.Focused) return;
+        // The last of the user's own keys reaches no window, this one included.
+        if (asked && settings.Own != null) board.Tap();
+        worked = true;
+        SayHint();
+    }
+
+    void SayHint() => board.Hint = picking ? "An F key, or Ctrl, Alt or Win with a letter or digit. Esc cancels."
+        : worked ? "That's it. It works the same in your other programs."
+        : settings.Automatic ? "Type a few words in the wrong language" : $"Type in the wrong language, then {settings.Gesture}";
+
+    /// The keys in the picture follow the real ones.
+    protected override bool ProcessKeyPreview(ref Message m)
+    {
+        const int down = 0x100, up = 0x101, altDown = 0x104, altUp = 0x105;
+        if (m.Msg is down or up or altDown or altUp && (int)((long)m.LParam >> 16) is var where) board.Press(where & 0x1FF, m.Msg is down or altDown);
+        return base.ProcessKeyPreview(ref m);
+    }
 
     void Pick() { picking = true; app.Pick(Picked); Rebuild(); }
 
@@ -71,112 +106,127 @@ sealed class SettingsWindow : Form
     void Build()
     {
         if (IsDisposed) return;
+        const int width = 480, edge = 24, inner = width - 2 * edge;
         string? focused = ActiveControl?.Name;
+        SendMessage(Handle, 0xB, IntPtr.Zero, IntPtr.Zero);
         SuspendLayout();
-        Controls.Remove(sample);
-        foreach (var old in Controls.Cast<Control>().ToList()) old.Dispose();
-        var before = Font;
-        Font = new Font("Segoe UI", S(14), GraphicsUnit.Pixel);
-        if (before.Unit == GraphicsUnit.Pixel) before.Dispose();
+        look = new Look();
+        look.Dress(this);
+        (BackColor, ForeColor) = (look.Back, look.Text);
+        foreach (var old in Controls.Cast<Control>().Where(c => c != board).ToList()) old.Dispose();
+        Font = Look.Letters(14 * scale);
+        if (!Controls.Contains(board)) Controls.Add(board);
+        board.Location = Point.Empty;
+        board.Arrange(settings, look, scale, S(width));
+        SayHint();
 
-        const int width = 440, edge = 24, inner = width - 2 * edge;
-        float y = 22;
-        T Place<T>(T control, float x, float top, float w, float h) where T : Control
+        float y = board.Height / scale + 18;
+        T Place<T>(T control, float x, float w, float h) where T : Control
         {
-            // Labels keep a little room at their left that nothing else does.
-            control.SetBounds(S(control is Label and not LinkLabel ? x - 3 : x), S(top), S(w), S(h));
+            control.SetBounds(S(x), S(y), S(w), S(h));
             Controls.Add(control);
             return control;
         }
-        Label Small(string text, float x, float top, float w)
+        void Small(string text, float w)
         {
-            var label = new Label { Text = text, ForeColor = SystemColors.GrayText, Font = new Font("Segoe UI", S(12), GraphicsUnit.Pixel), UseMnemonic = false };
-            int height = TextRenderer.MeasureText(text, label.Font, new Size(S(w), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
-            return Place(label, x, top, w, height / scale + 2);
+            text = text.Replace("e-t", "e\u2011t");  // Keeps “double-tap” on one line.
+            var label = new Label { Text = text, ForeColor = look.Quiet, Font = Look.Letters(12.5f * scale), UseMnemonic = false, Padding = Padding.Empty };
+            // Labels keep a little room at their left that nothing else does.
+            Place(label, edge - 3, w, TextRenderer.MeasureText(text, label.Font, new Size(S(w), 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height / scale + 2);
+            y += label.Height / scale;
+        }
+        void Line() { y += 12; Place(new Panel { BackColor = look.Line }, edge, inner, 1).Height = Math.Max(1, S(1)); y += 11; }
+        void Row(string name, string text, bool on, Action<bool> set)
+        {
+            var row = Place(new Switch(look, scale) { Name = name, Text = text, Checked = on }, edge, inner, 28);
+            row.CheckedChanged += (_, _) => set(row.Checked);
+            y += 28;
         }
 
-        Place(new Label { Text = "F&lip what I just typed", TextAlign = ContentAlignment.MiddleLeft }, edge, y, 180, 28);
-        if (picking)
+        // ---- The shortcut
+        string now = picking ? "Press the keys…" : settings.Own?.ToString() ?? settings.Trigger.Title();
+        var choice = new Pill(look, scale, Pill.Mark.Opens) { Name = "shortcut", Text = now, AccessibleName = "Flipping shortcut: " + now, UseMnemonic = false };
+        float wide = Math.Max(160, choice.Wanted / scale + 2);
+        Place(new Label { Text = "F&lipping shortcut", TextAlign = ContentAlignment.MiddleLeft }, edge - 3, inner - wide, 32);
+        Place(choice, width - edge - wide, wide, 32);
+        choice.Click += (_, _) => { if (picking) Picked(null); else Shortcuts().Show(choice, new Point(0, choice.Height)); };
+        y += 32;
+        if (settings.Own == null && StickyKeys.On && !picking) { y += 4; Small("Sticky Keys is on, so tapping Shift or Ctrl is for Windows. Choose “Other keys…” and press one, such as F8.", inner); }
+        Line();
+
+        // ---- Fixing as the user types
+        Row("automatic", "&Fix as I type", settings.Automatic, on => settings.Automatic = on);
+        Small($"Flips words by itself when it is sure. To take a fix back, {settings.Gesture} or {(settings.Own == null ? "press " : "")}Ctrl+Z.", inner - 60);
+        if (settings.Automatic)
         {
-            Place(new TextBox { Name = "shortcut", ReadOnly = true, Text = "Press the keys…", BackColor = SystemColors.Window }, edge + 190, y, inner - 190, 28);
-            y += 34;
-            y += Small("An F key, or a letter or digit with Ctrl, Alt or Win. Esc keeps the shortcut you have.", edge, y, inner).Height / scale + 12;
-        }
-        else
-        {
-            var shortcut = Place(new ComboBox { Name = "shortcut", DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.System }, edge + 190, y, inner - 190, 28);
-            foreach (var tap in Triggers.Taps) shortcut.Items.Add(tap.Title());
-            if (settings.Own is { } own) shortcut.Items.Add(own.ToString());
-            shortcut.Items.Add("Other keys…");
-            shortcut.SelectedIndex = settings.Own != null ? Triggers.Taps.Length : Array.IndexOf(Triggers.Taps, settings.Trigger);
-            shortcut.SelectedIndexChanged += (_, _) =>
-            {
-                if (shortcut.SelectedIndex < Triggers.Taps.Length) settings.Trigger = Triggers.Taps[shortcut.SelectedIndex];
-                else if (shortcut.SelectedIndex == shortcut.Items.Count - 1) Pick();
-            };
-            y += 34;
-            if (settings.Own == null && StickyKeys.On)
-                y += Small("Sticky Keys is on, so tapping Shift or Ctrl is for Windows. Choose “Other keys…” and press one, such as F8.", edge, y, inner).Height / scale;
             y += 10;
+            Small("It leaves terminals, code editors and remote desktops alone" + (settings.QuietApps.Count > 0 ? ", and:" : "."), inner);
+            y += 6;
+            Exceptions(Place, edge, inner, ref y);
         }
+        Line();
 
-        var automatic = Place(new CheckBox { Name = "automatic", Text = "&Fix as I type", Checked = settings.Automatic, FlatStyle = FlatStyle.System }, edge, y, inner, 24);
-        automatic.CheckedChanged += (_, _) => settings.Automatic = automatic.Checked;
-        y += 25;
-        string gesture = settings.Gesture;
-        y += Small($"Flips words by itself when it is sure. To take a fix back, {gesture} or {(settings.Own == null ? "press " : "")}Ctrl+Z.", edge + 18, y, inner - 18).Height / scale + 8;
-        if (settings.Automatic) Exceptions(Place, Small, edge + 18, inner - 18, ref y);
-        y += 10;
+        // ---- The PC
+        Row("login", "&Start with Windows", Login.Enabled, on => Login.Enabled = on);
+        Line();
 
-        Place(new Label { Text = "&Try it", TextAlign = ContentAlignment.MiddleLeft }, edge, y, 60, 22);
-        y += Small("Type in the wrong language" + (settings.Automatic ? "." : $", then {gesture}."), edge + 62, y + 3, inner - 62).Height / scale + 8;
-        sample.Name = "sample";
-        sample.Font = new Font("Segoe UI", S(18), GraphicsUnit.Pixel);
-        Place(sample, edge, y, inner, 82);
-        y += 98;
-
-        var login = Place(new CheckBox { Name = "login", Text = "&Start with Windows", Checked = Login.Enabled, FlatStyle = FlatStyle.System }, edge, y, inner, 24);
-        login.CheckedChanged += (_, _) => Login.Enabled = login.Checked;
-        y += 40;
-
-        Small("Hafuch " + Application.ProductVersion, edge, y, 200);
-        var link = Place(new LinkLabel { Name = "link", Text = "GitHub", TextAlign = ContentAlignment.TopRight, Font = new Font("Segoe UI", S(12), GraphicsUnit.Pixel), LinkColor = SystemColors.HotTrack }, width - edge - 80, y, 80, 20);
-        link.LinkClicked += (_, _) => Process.Start("https://github.com/GiladKingsley/hafuch");
+        // ---- The rest
+        y -= 2;
+        Small("Hafuch keeps running by the clock when you close this window.", inner);
+        y += 6;
+        float x = edge;
+        void Link(string name, string text, Action go)
+        {
+            var link = new LinkLabel { Name = name, Text = text, Font = Look.Letters(12.5f * scale), LinkColor = look.Accent, ActiveLinkColor = look.Text, LinkBehavior = LinkBehavior.HoverUnderline, AutoSize = true, Location = new Point(S(x) - S(3), S(y)) };
+            link.LinkClicked += (_, _) => go();
+            Controls.Add(link);
+            x += link.Width / scale + 14;
+        }
+        Link("quit", "Quit Hafuch", Application.Exit);
+        Link("link", "GitHub", () => Process.Start("https://github.com/GiladKingsley/hafuch"));
+        var version = new Label { Text = "Version " + Application.ProductVersion, ForeColor = look.Quiet, Font = Look.Letters(12.5f * scale), TextAlign = ContentAlignment.TopRight };
+        Place(version, width - edge - 150, 150 + 3, 20);
         y += 34;
 
-        ClientSize = new Size(S(width), S(y));
+        // On a low screen the rest is a scroll away.
+        int most = System.Windows.Forms.Screen.FromHandle(Handle).WorkingArea.Height - (Height - ClientSize.Height);
+        AutoScroll = S(y) > most;
+        ClientSize = new Size(S(width) + (AutoScroll ? SystemInformation.VerticalScrollBarWidth : 0), Math.Min(S(y), most));
         ResumeLayout();
+        SendMessage(Handle, 0xB, (IntPtr)1, IntPtr.Zero);
+        Refresh();
         if (focused != null) Controls[focused]?.Focus();
     }
 
-    void Exceptions(Func<Control, float, float, float, float, Control> place, Func<string, float, float, float, Label> small, float x, float width, ref float y)
+    ContextMenu Shortcuts()
     {
-        y += small("Not in terminals, code editors and remote desktops" + (settings.QuietApps.Count > 0 ? ", or in:" : "."), x, y, width).Height / scale + 4;
-        var apps = settings.QuietApps;
-        if (apps.Count > 0)
+        var menu = new ContextMenu();
+        foreach (var tap in Triggers.Taps) menu.MenuItems.Add(new MenuItem(tap.Title(), (_, _) => settings.Trigger = tap) { RadioCheck = true, Checked = settings.Trigger == tap });
+        if (settings.Own is { } own) menu.MenuItems.Add(new MenuItem(own.ToString()) { RadioCheck = true, Checked = true });
+        menu.MenuItems.Add("-");
+        menu.MenuItems.Add("&Other keys…", (_, _) => Pick());
+        return menu;
+    }
+
+    void Exceptions(Func<Control, float, float, float, Control> place, float left, float width, ref float y)
+    {
+        float x = left;
+        foreach (var app in settings.QuietApps.Select(a => (Target?)a).Append(null))
         {
-            var images = new ImageList { ImageSize = new Size(S(20), S(20)), ColorDepth = ColorDepth.Depth32Bit };
-            var list = (ListView)place(new ListView
+            bool found = app?.Path != null && File.Exists(app.Path);
+            var pill = new Pill(look, scale, app == null ? Pill.Mark.None : Pill.Mark.Removes)
             {
-                Name = "apps", View = View.Details, HeaderStyle = ColumnHeaderStyle.None, SmallImageList = images, MultiSelect = true, FullRowSelect = true, BorderStyle = BorderStyle.FixedSingle,
-            }, x, y, width, Math.Min(apps.Count, 5) * 24 + 6);
-            list.Columns.Add("", list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
-            foreach (var app in apps)
-            {
-                bool found = app.Path != null && File.Exists(app.Path);
-                if (found && System.Drawing.Icon.ExtractAssociatedIcon(app.Path) is { } image) images.Images.Add(app.Id, image);
-                list.Items.Add(new ListViewItem(found ? Target.NameOf(app.Path!) : app.Id, app.Id) { Tag = app });
-            }
-            void Remove() { foreach (var app in list.SelectedItems.Cast<ListViewItem>().Select(i => (Target)i.Tag).ToList()) settings.SetQuiet(app, false); }
-            list.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) Remove(); };
-            y += list.Height / scale + 6;
-            var remove = place(new Button { Name = "remove", Text = "&Remove", FlatStyle = FlatStyle.System, Enabled = false }, x + 132, y, 90, 28);
-            remove.Click += (_, _) => Remove();
-            list.SelectedIndexChanged += (_, _) => remove.Enabled = list.SelectedItems.Count > 0;
+                Name = app?.Id ?? "add", Text = app == null ? "&Add a program…" : found ? Target.NameOf(app.Path!) : app.Id, UseMnemonic = app == null, Font = Look.Letters(13 * scale),
+            };
+            if (found && System.Drawing.Icon.ExtractAssociatedIcon(app!.Path) is { } image) pill.Image = image.ToBitmap();
+            if (app != null) { pill.AccessibleName = "Remove " + pill.Text; pill.Click += (_, _) => settings.SetQuiet(app, false); }
+            else pill.Click += (_, _) => OpenPrograms().Show(pill, new Point(0, pill.Height));
+            float wanted = Math.Min(pill.Wanted / scale + 2, width);
+            if (x > left && x + wanted > left + width) { x = left; y += 36; }
+            place(pill, x, wanted, 30);
+            x += wanted + 6;
         }
-        var add = place(new Button { Name = "add", Text = "&Add a program…", FlatStyle = FlatStyle.System }, x, y, 126, 28);
-        add.Click += (_, _) => OpenPrograms().Show(add, new Point(0, add.Height));
-        y += 36;
+        y += 32;
     }
 
     /// The programs with a window open now, as the one the user has in mind is likely among them.
@@ -208,4 +258,5 @@ sealed class SettingsWindow : Form
     }
 
     [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
 }

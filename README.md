@@ -57,7 +57,7 @@ dotnet build Windows/App -c Release
 
 <div dir="rtl">
 
-מתקבל קובץ אחד, `build\windows\Hafuch\bin\Release\net48\Hafuch.exe`. שמים אותו איפה שנוח ופותחים. כדי שייפתח עם המחשב, מסמנים **Start with Windows** ב־Settings.
+מתקבל קובץ אחד, `build\windows\Hafuch\bin\Release\net48\Hafuch.exe`. אפשר פשוט לפתוח אותו. כדי להתקין אותו כמו כל תוכנה, עם תפריט התחל והסרה רגילה, בונים ממנו קובץ התקנה: פותחים את `Windows\Setup\Hafuch.iss` ב־[Inno Setup](https://jrsoftware.org/isinfo.php) 6, בוחרים **Build › Compile** ופותחים את `build\windows\Hafuch-Setup.exe` שנוצר. ההתקנה לא דורשת הרשאות מנהל, וגם מעדכנת גרסה קודמת. כדי שהפוך ייפתח עם המחשב, מדליקים את **Start with Windows** ב־**Settings**.
 
 - **מקשים דביקים (Sticky Keys).** Windows מציע להפעיל אותם אחרי חמש לחיצות רצופות על Shift, וזה קורה בקלות עם הקיצור של הפוך. לכן כל עוד הפוך פועל עם הקיצור הזה, הוא מכבה את ההצעה, ומחזיר אותה כשסוגרים אותו. מי שמשתמש במקשים דביקים יכול להמשיך כרגיל: אם הם דלוקים כשפותחים את הפוך בפעם הראשונה, הקיצור שלו יהיה F8, ואפשר לבחור אחר ב־**Settings**.
 - **בתוכנות שפועלות כמנהל** הוא לא עובד, כי Windows לא מרשה לתוכנה רגילה להקליד בהן.
@@ -74,7 +74,7 @@ dotnet build Windows/App -c Release
 - ב־Mac היא מתעלמת משדות סיסמה שמוגנים על ידי macOS. ב־Windows היא מתעלמת משדות שמזדהים כשדות סיסמה, כמו אלה שבדפדפנים. סיסמה שמקלידים בטרמינל לא מזדהה ככה.
 - באפליקציות שלא חושפות את הטקסט המסומן, ובטקסטים ארוכים, היא משתמשת לרגע בלוח ההעתקה ומחזירה אותו לקדמותו. אם היסטוריית הלוח של Windows פועלת, טקסט מסומן שהועתק ככה עשוי להופיע בה.
 
-כל הקוד שרץ באפליקציה נמצא בתיקיות [App](App) ו־[Core](Core), בערך 1,400 שורות. הקוד של Windows נמצא ב־[Windows/App](Windows/App) וב־[Windows/Core](Windows/Core), בערך 2,500 שורות.
+כל הקוד שרץ באפליקציה נמצא בתיקיות [App](App) ו־[Core](Core), בערך 1,400 שורות. הקוד של Windows נמצא ב־[Windows/App](Windows/App) וב־[Windows/Core](Windows/Core), בערך 3,200 שורות.
 
 ### למה צריך מודל?
 
@@ -149,7 +149,7 @@ cd hafuch
 dotnet build Windows/App -c Release
 ```
 
-You get a single file, `build\windows\Hafuch\bin\Release\net48\Hafuch.exe`. Put it wherever you like and open it. To have it open with your PC, tick **Start with Windows** in Settings.
+You get a single file, `build\windows\Hafuch\bin\Release\net48\Hafuch.exe`. You can simply open it. To install it like any other program, with a Start menu entry and an uninstaller, make an installer from it: open `Windows\Setup\Hafuch.iss` in [Inno Setup](https://jrsoftware.org/isinfo.php) 6, choose **Build › Compile**, and open the `build\windows\Hafuch-Setup.exe` you get. It needs no administrator rights, and it also updates an earlier version. To have Hafuch open with your PC, turn on **Start with Windows** in **Settings**.
 
 - **Sticky Keys.** Windows offers to turn it on when you press Shift five times in a row, which is easily done with Hafuch's shortcut. So while Hafuch runs with that shortcut it switches the offer off, and brings it back when it quits. If you use Sticky Keys, nothing changes for you: when it is on the first time you open Hafuch, the shortcut is F8 instead, and you can pick another in **Settings**.
 - **In programs run as administrator** it does not work, because Windows does not let an ordinary program type into them.
@@ -166,7 +166,7 @@ An app that sees your typing owes you an explanation:
 - On a Mac it ignores password fields protected by macOS. On Windows it ignores boxes that say they are for a password, like those in browsers. A password typed in a terminal does not say so.
 - In apps that do not expose the selected text, and for long texts, it borrows the clipboard for a moment and puts it back. If you keep a clipboard history on Windows, selected text that had to be copied this way may show up in it.
 
-All the code that runs in the app is in [App](App) and [Core](Core), about 1,400 lines. The code for Windows is in [Windows/App](Windows/App) and [Windows/Core](Windows/Core), about 2,800 lines.
+All the code that runs in the app is in [App](App) and [Core](Core), about 1,400 lines. The code for Windows is in [Windows/App](Windows/App) and [Windows/Core](Windows/Core), about 3,200 lines.
 
 ### Why does this need a model?
 

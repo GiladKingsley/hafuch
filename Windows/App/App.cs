@@ -25,6 +25,8 @@ public sealed class App : IDisposable
 
     public readonly Session Session;
     public bool Busy { get; private set; }
+    /// Something was fixed, either because the user asked or not.
+    public event Action<bool>? Fixed;
 
     /// A space went by while a fix was under way, or before we knew whether this is a password box.
     bool missedSpace;
@@ -278,6 +280,7 @@ public sealed class App : IDisposable
         Lang? lang = null;
         try { lang = undo && !await StillThere() ? await LeaveUndoing() : await Apply(); }
         finally { await Finish(lang); }
+        if (lang != null) Fixed?.Invoke(true);
     }
 
     /// Returns the language to go on in, or null when there was nothing to fix.
@@ -429,6 +432,7 @@ public sealed class App : IDisposable
             if (lang != null) Volatile.Write(ref heardAtFix, heardBefore);
             await Finish(lang);
         }
+        if (lang != null) Fixed?.Invoke(false);
     }
 
     /// Someone who notices the mistake reaches for the language key. If we got there first, that key would take them

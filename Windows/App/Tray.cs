@@ -70,6 +70,7 @@ sealed class Tray : IDisposable
     }
 
     public void ShowSettingsFromAnywhere() => own.Post(_ => ShowSettings(), null);
+    public void QuitFromAnywhere() => own.Post(_ => Application.Exit(), null);
 
     public void ShowSettings()
     {
